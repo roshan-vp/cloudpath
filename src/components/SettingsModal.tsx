@@ -408,7 +408,7 @@ export function SettingsModal({
                 />
                 <span>
                   <strong className="block text-sm font-medium">
-                    Include private habits in AI coach, Notion, and exports
+                    Include private habits in AI coach and exports
                   </strong>
                   <span className="text-[var(--mut)]">
                     Off by default. When off, habits marked Private are never sent to AI prompts
