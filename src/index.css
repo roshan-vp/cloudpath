@@ -5,9 +5,9 @@
 :root {
   --bg: #ffffff;
   --ink: #0b0d12;
-  --mut: #667085;
+  --mut: #475467;
   --gray: #f1f2f4;
-  --line: #e4e6ea;
+  --line: #d9dde3;
   --lime: #d6ff4d;
   --blk: #0b0d12;
   color-scheme: light;
@@ -16,9 +16,9 @@
 :root[data-theme='dark'] {
   --bg: #07090d;
   --ink: #f3f4f6;
-  --mut: #98a2b3;
+  --mut: #b6c0d2;
   --gray: #151921;
-  --line: #232a36;
+  --line: #28303e;
   --blk: #000000;
   color-scheme: dark;
 }
@@ -38,8 +38,8 @@ body {
 .mono-label {
   font-family: 'JetBrains Mono', ui-monospace, Menlo, monospace;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
-  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  font-size: 0.75rem;
   font-weight: 500;
 }
 
@@ -52,16 +52,21 @@ body {
 }
 
 @keyframes marquee-scroll {
-  to {
+  from {
     transform: translateX(-50%);
+  }
+  to {
+    transform: translateX(0);
   }
 }
 
 .marquee-track {
   display: flex;
   gap: 40px;
+  padding-right: 40px;
   width: max-content;
-  animation: marquee-scroll 40s linear infinite;
+  will-change: transform;
+  animation: marquee-scroll 32s linear infinite;
 }
 
 .marquee-track:hover {
@@ -72,12 +77,9 @@ body {
   html {
     scroll-behavior: auto;
   }
-  .marquee-track {
-    animation: none;
-  }
-  *,
-  *::before,
-  *::after {
+  *:not(.marquee-track),
+  *:not(.marquee-track)::before,
+  *:not(.marquee-track)::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
   }

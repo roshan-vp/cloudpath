@@ -291,9 +291,9 @@ export function HabitsCard({
                 return (
                   <div
                     key={habit.id}
-                    className="py-2.5 flex flex-wrap items-center justify-between gap-2 group"
+                    className="py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 group"
                   >
-                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <div className="flex items-center gap-2.5 min-w-0 w-full sm:w-auto sm:flex-1">
                       <span
                         className={`w-7 h-7 rounded-full flex items-center justify-center border shrink-0 ${
                           isClean
@@ -305,43 +305,43 @@ export function HabitsCard({
                       >
                         <HabitIcon icon={habit.icon} className="w-3.5 h-3.5" />
                       </span>
-                      <div className="min-w-0">
-                        <p className="text-sm font-medium truncate flex items-center gap-1">
-                          {getDisplayName(habit)}
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-medium flex items-center gap-1.5 flex-wrap break-words">
+                          <span>{getDisplayName(habit)}</span>
                           {habit.is_private && (
                             <Lock className="w-3 h-3 text-[var(--mut)] shrink-0" aria-label="Private" />
                           )}
                         </p>
-                        <p className="text-[11px] text-[var(--mut)]">
+                        <p className="text-[11px] text-[var(--mut)] leading-snug">
                           Clean streak {st.current}d · Best {st.best}d · Slip {habit.penalty} WB
                         </p>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex flex-wrap items-center gap-1.5 pl-9 sm:pl-0 sm:shrink-0">
                       <button
                         type="button"
                         onClick={() => onToggleAvoidClean(habit)}
-                        className={`px-2.5 py-1 rounded-full text-[11px] mono-label border transition inline-flex items-center gap-1 ${
+                        className={`px-3 py-1.5 sm:py-1 rounded-full text-[11px] mono-label border transition inline-flex items-center gap-1 whitespace-nowrap ${
                           isClean
                             ? 'bg-[#d6ff4d] border-[#d6ff4d] text-[#0b0d12] font-semibold'
                             : 'border-[var(--line)] bg-[var(--gray)] text-[var(--mut)] hover:text-[var(--ink)]'
                         }`}
                       >
-                        <ShieldCheck className="w-3 h-3" />
+                        <ShieldCheck className="w-3 h-3 shrink-0" />
                         {isClean ? 'Clean ✓' : 'Clean today?'}
                       </button>
 
                       <button
                         type="button"
                         onClick={() => onLogSlip(habit)}
-                        className={`px-2.5 py-1 rounded-full text-[11px] mono-label border transition inline-flex items-center gap-1 ${
+                        className={`px-3 py-1.5 sm:py-1 rounded-full text-[11px] mono-label border transition inline-flex items-center gap-1 whitespace-nowrap ${
                           isSlip
                             ? 'bg-amber-500/20 border-amber-500/50 text-amber-600 dark:text-amber-300'
                             : 'border-[var(--line)] text-[var(--mut)] hover:border-amber-500/50 hover:text-amber-500'
                         }`}
                       >
-                        <RotateCcw className="w-3 h-3" />
+                        <RotateCcw className="w-3 h-3 shrink-0" />
                         Log a slip
                       </button>
 
@@ -349,7 +349,7 @@ export function HabitsCard({
                         type="button"
                         onClick={() => onDeleteHabit(habit.id)}
                         aria-label={`Delete ${getDisplayName(habit)}`}
-                        className="row-actions p-1 rounded-full text-[var(--mut)] hover:text-red-500"
+                        className="row-actions ml-auto sm:ml-0 p-1.5 rounded-full text-[var(--mut)] hover:text-red-500"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
