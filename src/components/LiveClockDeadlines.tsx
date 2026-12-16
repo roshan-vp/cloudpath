@@ -77,7 +77,7 @@ export function LiveClockDeadlines({ deadlines, onAddDeadline, onDeleteDeadline 
         <div
           role="dialog"
           aria-label="Manage personal deadlines"
-          className="absolute right-0 top-12 z-40 w-80 sm:w-96 rounded-[24px] bg-[var(--bg)] text-[var(--ink)] border border-[var(--line)] shadow-2xl p-5"
+          className="absolute right-0 top-12 z-40 w-80 sm:w-96 rounded-[24px] bg-[var(--bg)] text-[var(--ink)] border border-[var(--line)] shadow-2xl p-5 origin-top-right cp-menu-in"
         >
           <div className="flex items-center justify-between mb-3">
             <div>

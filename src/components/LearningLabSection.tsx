@@ -22,6 +22,7 @@ import {
   type YouTubeExtractionResult,
 } from '../lib/youtubeExtract';
 import { MarkdownText } from './MarkdownText';
+import { ExpandableSearch } from './MotionPrimitives';
 import type {
   Deck,
   ErrorLogEntry,
@@ -556,16 +557,14 @@ export function LearningLabSection({
             <h3 className="font-medium text-lg">Collected Study Takeaways</h3>
           </div>
 
-          <div className="relative w-full sm:w-64">
-            <Search className="w-3.5 h-3.5 text-[var(--mut)] absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="search"
-              value={pointsSearch}
-              onChange={(e) => setPointsSearch(e.target.value)}
-              placeholder="Filter important points…"
-              className="w-full pl-8 pr-3 py-1.5 rounded-full border border-[var(--line)] bg-[var(--bg)] text-xs"
-            />
-          </div>
+          <ExpandableSearch
+            value={pointsSearch}
+            onChange={setPointsSearch}
+            placeholder="Filter important points…"
+            ariaLabel="Filter important points"
+            compactWidthClass="w-full sm:w-44"
+            expandedWidthClass="w-full sm:w-72"
+          />
         </div>
 
         {/* Quick Collect Important Point Form */}

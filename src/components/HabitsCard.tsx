@@ -5,6 +5,7 @@ import type { HabitStreakStats } from '../lib/xp';
 import { HABIT_ICON_OPTIONS } from '../lib/xpConfig';
 import type { Habit, HabitType, XpConfig } from '../types';
 import { HabitIcon } from './HabitIcon';
+import { HoldToConfirmButton } from './MotionPrimitives';
 
 interface HabitsCardProps {
   habits: Habit[];
@@ -129,7 +130,7 @@ export function HabitsCard({
       {showAdd && (
         <form
           onSubmit={handleSubmit}
-          className="rounded-2xl p-4 bg-[var(--bg)] border border-[var(--line)] space-y-3"
+          className="rounded-2xl p-4 bg-[var(--bg)] border border-[var(--line)] space-y-3 origin-top-right cp-menu-in"
         >
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
             <input
@@ -256,14 +257,16 @@ export function HabitsCard({
                       </div>
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={() => onDeleteHabit(habit.id)}
-                      aria-label={`Delete ${getDisplayName(habit)}`}
+                    <HoldToConfirmButton
+                      onConfirm={() => onDeleteHabit(habit.id)}
+                      holdMs={650}
+                      ariaLabel={`Hold to delete ${getDisplayName(habit)}`}
+                      title="Press and hold to delete habit"
+                      fillClassName="bg-red-500/25"
                       className="row-actions p-1.5 rounded-full text-[var(--mut)] hover:text-red-500"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    </HoldToConfirmButton>
                   </div>
                 );
               })}
@@ -345,14 +348,16 @@ export function HabitsCard({
                         Log a slip
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() => onDeleteHabit(habit.id)}
-                        aria-label={`Delete ${getDisplayName(habit)}`}
+                      <HoldToConfirmButton
+                        onConfirm={() => onDeleteHabit(habit.id)}
+                        holdMs={650}
+                        ariaLabel={`Hold to delete ${getDisplayName(habit)}`}
+                        title="Press and hold to delete habit"
+                        fillClassName="bg-red-500/25"
                         className="row-actions ml-auto sm:ml-0 p-1.5 rounded-full text-[var(--mut)] hover:text-red-500"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      </HoldToConfirmButton>
                     </div>
                   </div>
                 );

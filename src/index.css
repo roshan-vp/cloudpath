@@ -132,6 +132,74 @@ body {
   opacity: 1;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .cp-skeleton {
+    animation: none !important;
+  }
+  .cp-handoff,
+  .cp-menu-in {
+    animation: none !important;
+  }
+}
+
+@keyframes cp-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.cp-skeleton {
+  background: linear-gradient(90deg, var(--gray) 25%, var(--line) 50%, var(--gray) 75%);
+  background-size: 200% 100%;
+  animation: cp-shimmer 1.35s ease-in-out infinite;
+}
+
+@keyframes cp-handoff {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.cp-handoff {
+  animation: cp-handoff 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes cp-menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.93) translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.cp-menu-in {
+  animation: cp-menu-in 190ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes cp-progress-sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(250%);
+  }
+}
+
+.cp-progress-sweep {
+  animation: cp-progress-sweep 950ms ease-in-out infinite;
+}
+
 @media (hover: none) {
   .row-actions {
     opacity: 1;

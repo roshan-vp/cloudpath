@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { BookOpen, CheckCircle2, Lock, Sparkles } from 'lucide-react';
 import type { RecoveryArticle } from '../lib/recoveryArticles';
 import type { RecoveryArticleProgress } from '../types';
+import { ProgressActionButton, type ButtonProgressState } from './MotionPrimitives';
 
 interface RecoveryArticleCardProps {
   articles: RecoveryArticle[];
@@ -111,7 +112,7 @@ export function RecoveryArticleCard({
 }: RecoveryArticleCardProps) {
   const [selectedDay, setSelectedDay] = useState<number>(unlockedDay);
   const [reflection, setReflection] = useState('');
-  const [saving, setSaving] = useState(false);
+  const [saveStatus, setSaveStatus] = useState<ButtonProgressState>('idle');
 
   const progressByDay = useMemo(() => {
     const map = new Map<number, RecoveryArticleProgress>();
@@ -138,12 +139,18 @@ export function RecoveryArticleCard({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!activeArticle || activeArticle.dayNumber > unlockedDay) return;
-    setSaving(true);
+    if (!activeArticle || activeArticle.dayNumber > unlockedDay || saveStatus === 'loading') return;
+    setSaveStatus('loading');
     try {
-      await onSaveArticle(activeArticle.dayNumber, reflection.trim());
-    } finally {
-      setSaving(false);
+      const saved = await onSaveArticle(activeArticle.dayNumber, reflection.trim());
+      if (saved) {
+        setSaveStatus('success');
+        window.setTimeout(() => setSaveStatus('idle'), 1400);
+      } else {
+        setSaveStatus('idle');
+      }
+    } catch {
+      setSaveStatus('idle');
     }
   };
 
@@ -250,17 +257,13 @@ export function RecoveryArticleCard({
           <span className="text-xs text-[var(--mut)]">
             Stored privately in your Recovery account only.
           </span>
-          <button
-            type="submit"
-            disabled={saving}
-            className="min-h-[44px] px-5 rounded-2xl bg-[#d6ff4d] text-[#0b0d12] font-semibold text-sm hover:opacity-90 disabled:opacity-50 transition"
-          >
-            {saving
-              ? 'Saving...'
-              : activeProgress
-                ? 'Update reflection'
-                : 'Save reflection & mark read'}
-          </button>
+          <ProgressActionButton
+            status={saveStatus}
+            idleLabel={activeProgress ? 'Update reflection' : 'Save reflection & mark read'}
+            loadingLabel="Saving…"
+            successLabel="Saved"
+            className="min-h-[44px] px-5 rounded-2xl bg-[#d6ff4d] text-[#0b0d12] font-semibold text-sm hover:opacity-90 disabled:opacity-50"
+          />
         </div>
       </form>
     </div>

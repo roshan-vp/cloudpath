@@ -18,6 +18,11 @@ import type {
   RecoverySlip,
   RecoveryUrge,
 } from '../types';
+import {
+  ProgressActionButton,
+  RecoverySkeleton,
+  type ButtonProgressState,
+} from './MotionPrimitives';
 import { RecoveryArticleCard } from './RecoveryArticleCard';
 import { RecoveryInsightsCard } from './RecoveryInsightsCard';
 import { RecoverySlipModal } from './RecoverySlipModal';
@@ -73,7 +78,7 @@ export function RecoverySection({
   const [selectedDate, setSelectedDate] = useState(todayStr);
   const [status, setStatus] = useState<RecoveryCheckinStatus>('clean');
   const [note, setNote] = useState('');
-  const [saving, setSaving] = useState(false);
+  const [saveStatus, setSaveStatus] = useState<ButtonProgressState>('idle');
   const [urgeOpen, setUrgeOpen] = useState(false);
   const [slipOpen, setSlipOpen] = useState(false);
 
@@ -92,9 +97,15 @@ export function RecoverySection({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    setSaving(true);
-    await onSaveCheckin(selectedDate, status, note);
-    setSaving(false);
+    if (saveStatus === 'loading') return;
+    setSaveStatus('loading');
+    const saved = await onSaveCheckin(selectedDate, status, note);
+    if (saved) {
+      setSaveStatus('success');
+      window.setTimeout(() => setSaveStatus('idle'), 1400);
+    } else {
+      setSaveStatus('idle');
+    }
   };
 
   return (
@@ -171,8 +182,12 @@ export function RecoverySection({
         </div>
       )}
 
-      {/* Overview Stats */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      {loading ? (
+        <RecoverySkeleton />
+      ) : (
+        <div className="space-y-6 cp-handoff">
+          {/* Overview Stats */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="rounded-[24px] p-5 bg-[#0b0d12] text-white border border-white/10">
           <span className="mono-label text-[#d6ff4d] flex items-center gap-1.5">
             <Flame className="w-3.5 h-3.5" aria-hidden="true" />
@@ -295,13 +310,14 @@ export function RecoverySection({
             />
           </div>
 
-          <button
-            type="submit"
-            disabled={saving || loading || migrationMissing}
-            className="w-full py-3.5 px-5 rounded-full bg-[#d6ff4d] text-[#0b0d12] mono-label font-semibold hover:brightness-95 disabled:opacity-50 transition"
-          >
-            {saving ? 'Saving…' : 'Check in'}
-          </button>
+          <ProgressActionButton
+            status={saveStatus}
+            idleLabel="Check in"
+            loadingLabel="Saving…"
+            successLabel="Checked in"
+            disabled={loading || migrationMissing}
+            className="w-full py-3.5 px-5 rounded-full bg-[#d6ff4d] text-[#0b0d12] mono-label font-semibold hover:brightness-95 disabled:opacity-50"
+          />
 
           <p className="text-xs text-[var(--mut)] leading-relaxed">
             Private to your account only. Excluded from header, AI coach, analytics, and backups.
@@ -379,6 +395,8 @@ export function RecoverySection({
       />
 
       <RecoveryInsightsCard insights={insights} />
+        </div>
+      )}
 
       <RecoveryUrgeModal
         open={urgeOpen}

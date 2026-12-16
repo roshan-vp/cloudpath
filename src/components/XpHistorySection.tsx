@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { History, RotateCcw } from 'lucide-react';
 import type { LevelProgress, XpSummary } from '../lib/xp';
 import type { XpEvent, XpSource } from '../types';
+import { HoldToConfirmButton } from './MotionPrimitives';
 
 interface XpHistorySectionProps {
   events: XpEvent[];
@@ -125,15 +126,20 @@ export function XpHistorySection({
             </select>
           </div>
 
-          <button
-            type="button"
+          <HoldToConfirmButton
             disabled={events.length === 0 || undoing}
-            onClick={handleUndo}
-            className="px-4 py-1.5 rounded-full bg-[#d6ff4d] text-[#0b0d12] mono-label text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-40 hover:brightness-95 transition"
+            onConfirm={() => {
+              void handleUndo();
+            }}
+            holdMs={700}
+            holdLabel="Hold to undo…"
+            title="Press and hold to undo last XP event"
+            fillClassName="bg-[#0b0d12]/20"
+            className="px-4 py-1.5 rounded-full bg-[#d6ff4d] text-[#0b0d12] mono-label text-xs font-semibold disabled:opacity-40 hover:brightness-95 transition"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             {undoing ? 'Undoing…' : 'Undo last event'}
-          </button>
+          </HoldToConfirmButton>
         </div>
 
         {filtered.length === 0 ? (

@@ -8,6 +8,7 @@ import { HabitsCard } from './components/HabitsCard';
 import { HeroHeader, type AppTab } from './components/HeroHeader';
 import { LearningLabSection } from './components/LearningLabSection';
 import { LoginPage } from './components/LoginPage';
+import { AppBootSkeleton } from './components/MotionPrimitives';
 import { RecoverySection } from './components/RecoverySection';
 import { RoadmapSection } from './components/RoadmapSection';
 import { SettingsModal } from './components/SettingsModal';
@@ -318,11 +319,7 @@ export default function App() {
   );
 
   if (authLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-[var(--bg)] text-[var(--ink)]">
-        <span className="mono-label text-[var(--mut)]">Loading Cloudpath…</span>
-      </div>
-    );
+    return <AppBootSkeleton />;
   }
 
   if (!user) {

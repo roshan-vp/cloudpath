@@ -3,6 +3,7 @@ import { Save } from 'lucide-react';
 import { formatStudyDuration, pad2 } from '../lib/dates';
 import type { StudyTotals } from '../lib/dates';
 import type { Task } from '../types';
+import { GlidingTabs, HoldToConfirmButton } from './MotionPrimitives';
 
 export interface ExternalFocusTrigger {
   key: number;
@@ -241,62 +242,55 @@ export function FocusTimerCard({
       }`}
     >
       <div>
-        {/* Mode Tabs + Presets */}
+        {/* Mode Tabs + Presets with Tap Pill Glide */}
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <div
-            role="tablist"
-            aria-label="Focus timer modes"
-            className={`inline-flex rounded-full p-0.5 border ${
+          <GlidingTabs
+            items={[
+              { id: 'timer' as const, label: 'Timer' },
+              { id: 'stopwatch' as const, label: 'Stopwatch' },
+            ]}
+            activeId={activeTab}
+            onChange={(tab) => setActiveTab(tab)}
+            ariaLabel="Focus timer modes"
+            containerClassName={`inline-flex rounded-full p-0.5 border ${
               activeTab === 'timer'
                 ? 'border-[#0b0d12]/25 bg-black/10'
                 : 'border-white/20 bg-white/10'
             }`}
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'timer'}
-              onClick={() => setActiveTab('timer')}
-              className={`px-3 py-1 rounded-full mono-label text-xs transition ${
-                activeTab === 'timer'
-                  ? 'bg-[#0b0d12] text-[#d6ff4d] font-semibold'
-                  : 'text-white/80 hover:text-white'
-              }`}
-            >
-              Timer
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'stopwatch'}
-              onClick={() => setActiveTab('stopwatch')}
-              className={`px-3 py-1 rounded-full mono-label text-xs transition ${
-                activeTab === 'stopwatch'
-                  ? 'bg-[#d6ff4d] text-[#0b0d12] font-semibold'
-                  : 'text-[#0b0d12]/80 hover:text-[#0b0d12]'
-              }`}
-            >
-              Stopwatch
-            </button>
-          </div>
+            pillClassName={`rounded-full ${
+              activeTab === 'timer' ? 'bg-[#0b0d12]' : 'bg-[#d6ff4d]'
+            }`}
+            getTabClassName={(active) =>
+              `px-3 py-1 rounded-full mono-label text-xs transition-colors ${
+                active
+                  ? activeTab === 'timer'
+                    ? 'text-[#d6ff4d] font-semibold'
+                    : 'text-[#0b0d12] font-semibold'
+                  : activeTab === 'timer'
+                    ? 'text-[#0b0d12]/75 hover:text-[#0b0d12]'
+                    : 'text-white/80 hover:text-white'
+              }`
+            }
+          />
 
           {activeTab === 'timer' && (
-            <div className="flex gap-1 mono-label">
-              {(['10m', '25/5', '50/10'] as TimerPreset[]).map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => handlePreset(p)}
-                  className={`px-2.5 py-1 rounded-full border border-[#0b0d12] text-[11px] transition ${
-                    preset === p
-                      ? 'bg-[#0b0d12] text-[#d6ff4d] font-semibold'
-                      : 'text-[#0b0d12]/85 hover:bg-black/10'
-                  }`}
-                >
-                  {p}
-                </button>
-              ))}
-            </div>
+            <GlidingTabs
+              items={(['10m', '25/5', '50/10'] as TimerPreset[]).map((p) => ({
+                id: p,
+                label: p,
+              }))}
+              activeId={preset}
+              onChange={(p) => handlePreset(p)}
+              ariaLabel="Timer duration preset"
+              role="group"
+              containerClassName="inline-flex rounded-full p-0.5 border border-[#0b0d12]/30 bg-black/5 mono-label"
+              pillClassName="rounded-full bg-[#0b0d12]"
+              getTabClassName={(active) =>
+                `px-2.5 py-1 rounded-full text-[11px] transition-colors ${
+                  active ? 'text-[#d6ff4d] font-semibold' : 'text-[#0b0d12]/85 hover:text-[#0b0d12]'
+                }`
+              }
+            />
           )}
         </div>
 
@@ -355,13 +349,16 @@ export function FocusTimerCard({
             >
               {timerRunning ? 'Pause' : 'Start'}
             </button>
-            <button
-              type="button"
-              onClick={handleTimerReset}
+            <HoldToConfirmButton
+              onConfirm={handleTimerReset}
+              holdMs={650}
+              holdLabel="Hold to reset…"
+              title="Press and hold to reset timer"
+              fillClassName="bg-[#0b0d12]/20"
               className="flex-1 py-2.5 px-4 rounded-full border border-[#0b0d12] mono-label font-medium hover:bg-black/5 transition"
             >
               Reset
-            </button>
+            </HoldToConfirmButton>
           </div>
         ) : (
           <>
@@ -380,13 +377,16 @@ export function FocusTimerCard({
               >
                 Lap
               </button>
-              <button
-                type="button"
-                onClick={handleSwReset}
+              <HoldToConfirmButton
+                onConfirm={handleSwReset}
+                holdMs={650}
+                holdLabel="Hold…"
+                title="Press and hold to reset stopwatch"
+                fillClassName="bg-white/25"
                 className="flex-1 py-2.5 px-3 rounded-full border border-white/30 mono-label hover:bg-white/10 transition"
               >
                 Reset
-              </button>
+              </HoldToConfirmButton>
             </div>
 
             {elapsedSecs >= 10 && (

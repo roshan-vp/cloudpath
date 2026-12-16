@@ -1,5 +1,6 @@
 import { ArrowRight, Flame, Play } from 'lucide-react';
 import type { Task, TaskPriority } from '../types';
+import { useMagnetic } from './MotionPrimitives';
 
 interface DoThisNowCardProps {
   tasks: Task[];
@@ -36,6 +37,7 @@ export function DoThisNowCard({
   onCompleteTask,
 }: DoThisNowCardProps) {
   const nextTask = pickNextTask(tasks, todayStr);
+  const startMagnet = useMagnetic<HTMLButtonElement>(0.24);
 
   return (
     <div className="rounded-[24px] p-5 sm:p-6 bg-[#0b0d12] text-white border border-white/15 shadow-lg">
@@ -83,9 +85,12 @@ export function DoThisNowCard({
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
+            ref={startMagnet.ref}
+            style={startMagnet.style}
+            {...startMagnet.handlers}
             type="button"
             onClick={() => onStartFocus(nextTask?.id ?? null, 25)}
-            className="flex-1 sm:flex-none px-5 py-3 rounded-full bg-[#d6ff4d] text-[#0b0d12] mono-label text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:brightness-95 transition"
+            className="flex-1 sm:flex-none px-5 py-3 rounded-full bg-[#d6ff4d] text-[#0b0d12] mono-label text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:brightness-95 transition-colors"
           >
             <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
             Start 25m

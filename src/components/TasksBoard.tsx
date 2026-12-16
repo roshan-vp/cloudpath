@@ -12,7 +12,6 @@ import {
   Play,
   Plus,
   Repeat,
-  Search,
   X,
 } from 'lucide-react';
 import type { CreateTaskInput } from '../hooks/useTasks';
@@ -26,6 +25,13 @@ import {
 import { formatRecurrenceLabel, parseQuickTask } from '../lib/todoistParser';
 import { extractYouTubeLinks } from '../lib/youtube';
 import type { Task, TaskFilter, TaskPriority, TaskSort, TaskStatus } from '../types';
+import {
+  ExpandableSearch,
+  GlidingTabs,
+  ProgressActionButton,
+  TaskQueueSkeleton,
+  type ButtonProgressState,
+} from './MotionPrimitives';
 import { TaskRow } from './TaskRow';
 
 interface Props {
@@ -132,6 +138,7 @@ export function TasksBoard({
   const [showDoneSection, setShowDoneSection] = useState(true);
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [boardDragId, setBoardDragId] = useState<string | null>(null);
+  const [addStatus, setAddStatus] = useState<ButtonProgressState>('idle');
 
   const parsedPreview = useMemo(() => parseQuickTask(title, todayStr), [title, todayStr]);
   const hasQuickTokens = Boolean(
@@ -181,7 +188,8 @@ export function TasksBoard({
 
   async function handleAdd(e: FormEvent) {
     e.preventDefault();
-    if (!title.trim()) return;
+    if (!title.trim() || addStatus === 'loading') return;
+    setAddStatus('loading');
     const parsed = parseQuickTask(title, todayStr);
     const finalTitle = parsed.title || title.trim();
     const resolvedCategory = normalizeCategoryName(parsed.category ?? category) || 'General';
@@ -199,6 +207,10 @@ export function TasksBoard({
       setTitle('');
       setMustDoNew(false);
       setRecurrenceNew('');
+      setAddStatus('success');
+      window.setTimeout(() => setAddStatus('idle'), 1100);
+    } else {
+      setAddStatus('idle');
     }
   }
 
@@ -215,20 +227,12 @@ export function TasksBoard({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative">
-            <Search
-              className="w-3.5 h-3.5 text-[var(--mut)] absolute left-3 top-1/2 -translate-y-1/2"
-              aria-hidden="true"
-            />
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search tasks…"
-              aria-label="Search tasks"
-              className="pl-8 pr-3 py-1.5 rounded-full border border-[var(--line)] bg-[var(--bg)] text-xs w-44"
-            />
-          </div>
+          <ExpandableSearch
+            value={search}
+            onChange={setSearch}
+            placeholder="Search tasks…"
+            ariaLabel="Search tasks"
+          />
 
           <select
             value={sortBy}
@@ -241,36 +245,39 @@ export function TasksBoard({
             <option value="due_date">Due Date</option>
           </select>
 
-          <div
-            className="inline-flex rounded-full border border-[var(--line)] bg-[var(--bg)] p-0.5"
+          <GlidingTabs
+            items={[
+              {
+                id: 'list' as const,
+                label: (
+                  <span className="inline-flex items-center gap-1">
+                    <List className="w-3.5 h-3.5" aria-hidden="true" />
+                    List
+                  </span>
+                ),
+              },
+              {
+                id: 'board' as const,
+                label: (
+                  <span className="inline-flex items-center gap-1">
+                    <Columns3 className="w-3.5 h-3.5" aria-hidden="true" />
+                    Board
+                  </span>
+                ),
+              },
+            ]}
+            activeId={viewMode}
+            onChange={(m) => setViewMode(m)}
+            ariaLabel="Task view mode"
             role="group"
-            aria-label="Task view mode"
-          >
-            <button
-              type="button"
-              onClick={() => setViewMode('list')}
-              className={`px-2.5 py-1 rounded-full mono-label text-[11px] inline-flex items-center gap-1 transition ${
-                viewMode === 'list'
-                  ? 'bg-[#0b0d12] text-[#d6ff4d]'
-                  : 'text-[var(--mut)] hover:text-[var(--ink)]'
-              }`}
-            >
-              <List className="w-3.5 h-3.5" aria-hidden="true" />
-              List
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('board')}
-              className={`px-2.5 py-1 rounded-full mono-label text-[11px] inline-flex items-center gap-1 transition ${
-                viewMode === 'board'
-                  ? 'bg-[#0b0d12] text-[#d6ff4d]'
-                  : 'text-[var(--mut)] hover:text-[var(--ink)]'
-              }`}
-            >
-              <Columns3 className="w-3.5 h-3.5" aria-hidden="true" />
-              Board
-            </button>
-          </div>
+            containerClassName="inline-flex rounded-full border border-[var(--line)] bg-[var(--bg)] p-0.5"
+            pillClassName="rounded-full bg-[#0b0d12]"
+            getTabClassName={(active) =>
+              `px-2.5 py-1 rounded-full mono-label text-[11px] transition-colors ${
+                active ? 'text-[#d6ff4d] font-semibold' : 'text-[var(--mut)] hover:text-[var(--ink)]'
+              }`
+            }
+          />
         </div>
       </div>
 
@@ -330,13 +337,14 @@ export function TasksBoard({
             aria-label="New task title"
             className="flex-1 px-4 py-3 rounded-2xl border border-[var(--line)] bg-[var(--bg)] text-sm"
           />
-          <button
-            type="submit"
-            className="px-5 py-3 rounded-full bg-[#d6ff4d] text-[#0b0d12] mono-label font-semibold inline-flex items-center justify-center gap-1.5 hover:brightness-95 transition shrink-0"
-          >
-            <Plus className="w-4 h-4" aria-hidden="true" />
-            Add task
-          </button>
+          <ProgressActionButton
+            status={addStatus}
+            idleLabel="Add task"
+            loadingLabel="Adding…"
+            successLabel="Added"
+            idleIcon={<Plus className="w-4 h-4" aria-hidden="true" />}
+            className="px-5 py-3 rounded-full bg-[#d6ff4d] text-[#0b0d12] mono-label font-semibold hover:brightness-95 shrink-0"
+          />
         </div>
 
         {hasQuickTokens && (
@@ -470,7 +478,7 @@ export function TasksBoard({
         </div>
 
         {categoryManagerOpen && (
-          <div className="rounded-2xl border border-[var(--line)] bg-[var(--bg)] p-3.5 space-y-3 text-xs">
+          <div className="rounded-2xl border border-[var(--line)] bg-[var(--bg)] p-3.5 space-y-3 text-xs origin-top-left cp-menu-in">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="mono-label text-[var(--mut)]">
                 Categories · Click to select, pencil to rename
@@ -614,31 +622,31 @@ export function TasksBoard({
         )}
       </form>
 
-      {/* Filter Tabs */}
-      <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Task filters">
-        {(['all', 'today', 'upcoming', 'overdue', 'done'] as TaskFilter[]).map((f) => (
-          <button
-            key={f}
-            type="button"
-            role="tab"
-            aria-selected={filter === f}
-            onClick={() => setFilter(f)}
-            className={`mono-label px-3.5 py-1.5 rounded-full border transition ${
-              filter === f
-                ? 'bg-[#0b0d12] text-[#d6ff4d] border-[#0b0d12]'
-                : 'border-[var(--line)] bg-[var(--bg)] text-[var(--mut)] hover:text-[var(--ink)]'
-            }`}
-          >
-            {f}
-          </button>
-        ))}
-      </div>
+      {/* Filter Tabs with Tap Pill Glide */}
+      <GlidingTabs
+        items={(['all', 'today', 'upcoming', 'overdue', 'done'] as TaskFilter[]).map((f) => ({
+          id: f,
+          label: f,
+        }))}
+        activeId={filter}
+        onChange={setFilter}
+        ariaLabel="Task filters"
+        containerClassName="inline-flex flex-wrap gap-1 p-1 rounded-2xl sm:rounded-full border border-[var(--line)] bg-[var(--bg)]"
+        pillClassName="rounded-full bg-[#0b0d12] dark:bg-[#d6ff4d]"
+        getTabClassName={(active) =>
+          `mono-label px-3 py-1 rounded-full transition-colors ${
+            active
+              ? 'text-[#d6ff4d] dark:text-[#0b0d12] font-semibold'
+              : 'text-[var(--mut)] hover:text-[var(--ink)]'
+          }`
+        }
+      />
 
-      {/* Task Rows or Kanban Board */}
+      {/* Task Rows or Kanban Board with Skeleton Handoff */}
       {loading ? (
-        <p className="text-sm text-[var(--mut)] py-6 text-center">Loading your tasks…</p>
+        <TaskQueueSkeleton />
       ) : viewMode === 'board' ? (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 cp-handoff">
           {(
             [
               { status: 'todo', label: 'To Do', accent: 'text-[var(--ink)]' },
@@ -787,7 +795,7 @@ export function TasksBoard({
           })}
         </div>
       ) : (
-        <div className="space-y-2">
+        <div className="space-y-2 cp-handoff">
           {filter !== 'done' && activeList.length === 0 && (
             <p className="text-sm text-[var(--mut)] py-6 text-center rounded-2xl border border-dashed border-[var(--line)]">
               No active tasks match this view. Add your own above.

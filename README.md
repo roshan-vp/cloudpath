@@ -72,5 +72,6 @@ Build the static bundle:
 npm run build
 ```
 The output is in `dist/` and works with any static host:
+- **Cloudflare Pages (Recommended)**: Connect your GitHub repo with build command `npm run build` and output directory `dist` (uses `.node-version` and `public/_redirects` for SPA routing). Add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in Settings → Environment variables.
 - **Vercel / Netlify**: Set build command `npm run build`, output directory `dist`, and add `VITE_SUPABASE_URL` + `VITE_SUPABASE_ANON_KEY` in environment variables. Also add an SPA fallback rewrite (`/* -> /index.html`).
 - **AWS S3 + CloudFront**: Sync `dist/` to your private S3 bucket, configure CloudFront Origin Access Control (OAC), and set custom error responses (`403`/`404` → `/index.html`, HTTP `200`).

@@ -2,6 +2,7 @@ import { LogOut, Moon, Settings, Sparkles, Sun, Trophy } from 'lucide-react';
 import type { LevelProgress } from '../lib/xp';
 import type { BotProfile, Deadline, SkillMastery } from '../types';
 import { LiveClockDeadlines } from './LiveClockDeadlines';
+import { GlidingTabs, useMagnetic } from './MotionPrimitives';
 
 export type ActiveTab = 'today' | 'learning' | 'review' | 'roadmap' | 'xp' | 'recovery';
 export type AppTab = ActiveTab;
@@ -52,6 +53,7 @@ export function HeroHeader({
   onAddDeadline,
   onDeleteDeadline,
 }: HeroHeaderProps) {
+  const coachMagnet = useMagnetic<HTMLButtonElement>(0.26);
   const tickerItems =
     skills.length > 0
       ? skills.map((s) => `${s.skill} (${s.level.replace(/_/g, ' ')})`)
@@ -81,9 +83,12 @@ export function HeroHeader({
             />
 
             <button
+              ref={coachMagnet.ref}
+              style={coachMagnet.style}
+              {...coachMagnet.handlers}
               type="button"
               onClick={onOpenCoach}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#d6ff4d] text-[#0b0d12] px-3.5 py-1.5 mono-label font-semibold hover:brightness-95 transition"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#d6ff4d] text-[#0b0d12] px-3.5 py-1.5 mono-label font-semibold hover:brightness-95 transition-colors"
             >
               <Sparkles className="w-3.5 h-3.5" />
               Coach
@@ -167,28 +172,23 @@ export function HeroHeader({
         )}
       </header>
 
-      {/* Primary Section Tabs (below compact hero) */}
-      <div
-        role="tablist"
-        aria-label="Cloudpath sections"
-        className="mt-3 flex flex-wrap items-center justify-center gap-1.5"
-      >
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            role="tab"
-            aria-selected={activeTab === t.id}
-            type="button"
-            onClick={() => onSelectTab(t.id)}
-            className={`mono-label px-3.5 py-2 rounded-full border transition ${
-              activeTab === t.id
-                ? 'bg-[#0b0d12] text-[#d6ff4d] border-[#0b0d12] dark:bg-[#d6ff4d] dark:text-[#0b0d12] dark:border-[#d6ff4d] font-semibold shadow-sm'
-                : 'bg-[var(--gray)] border-[var(--line)] text-[var(--mut)] hover:text-[var(--ink)] hover:border-[var(--mut)]'
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
+      {/* Primary Section Tabs with gliding indicator pill */}
+      <div className="mt-3 flex justify-center">
+        <GlidingTabs
+          items={TABS.map((t) => ({ id: t.id, label: t.label }))}
+          activeId={activeTab}
+          onChange={onSelectTab}
+          ariaLabel="Cloudpath sections"
+          containerClassName="inline-flex flex-wrap items-center justify-center gap-1.5 p-1 rounded-2xl sm:rounded-full bg-[var(--gray)] border border-[var(--line)]"
+          pillClassName="rounded-full bg-[#0b0d12] dark:bg-[#d6ff4d] shadow-sm"
+          getTabClassName={(active) =>
+            `mono-label px-3.5 py-1.5 rounded-full transition-colors duration-200 ${
+              active
+                ? 'text-[#d6ff4d] dark:text-[#0b0d12] font-semibold'
+                : 'text-[var(--mut)] hover:text-[var(--ink)]'
+            }`
+          }
+        />
       </div>
 
       {/* Scrolling Skill Ticker */}
