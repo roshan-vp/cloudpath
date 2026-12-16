@@ -2,26 +2,25 @@ import { useCallback, useState } from 'react';
 import { ChecklistCard } from './components/ChecklistCard';
 import { CoachDrawer } from './components/CoachDrawer';
 import { DailyBriefingCard } from './components/DailyBriefingCard';
+import { DoThisNowCard } from './components/DoThisNowCard';
+import { FocusTimerCard, type ExternalFocusTrigger } from './components/FocusTimerCard';
 import { HabitsCard } from './components/HabitsCard';
 import { HeroHeader, type AppTab } from './components/HeroHeader';
 import { LearningLabSection } from './components/LearningLabSection';
 import { LoginPage } from './components/LoginPage';
-import { NotionTab } from './components/NotionTab';
-import { PomodoroCard } from './components/PomodoroCard';
+import { RecoverySection } from './components/RecoverySection';
 import { RoadmapSection } from './components/RoadmapSection';
 import { SettingsModal } from './components/SettingsModal';
-import { StopwatchCard } from './components/StopwatchCard';
 import { StreakCard } from './components/StreakCard';
 import { TasksBoard } from './components/TasksBoard';
 import { ToastContainer } from './components/ToastContainer';
 import { WeeklyReviewSection } from './components/WeeklyReviewSection';
-import { XpDashboardCard } from './components/XpDashboardCard';
 import { XpHistorySection } from './components/XpHistorySection';
 import { useAuth } from './hooks/useAuth';
 import { useCoach } from './hooks/useCoach';
 import { useGamification } from './hooks/useGamification';
 import { useLearningLab } from './hooks/useLearningLab';
-import { useNotionTasks } from './hooks/useNotionTasks';
+import { useRecovery } from './hooks/useRecovery';
 import { useTasks } from './hooks/useTasks';
 import { useTheme } from './hooks/useTheme';
 import { useToast } from './hooks/useToast';
@@ -31,7 +30,7 @@ import { buildBotContextSnapshot } from './lib/botContext';
 import { addDaysStr, formatLocalDate } from './lib/dates';
 import type { ConfidenceLevel, ReviewRating } from './lib/sm2';
 import { exportBackupJson, exportTasksCsv } from './lib/exportData';
-import type { CoachMode, Flashcard, NotionTask, ProposedAction } from './types';
+import type { CoachMode, Flashcard, ProposedAction } from './types';
 
 export default function App() {
   const { user, loading: authLoading, submitting, authError, signIn, signOut } = useAuth();
@@ -43,6 +42,7 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [recallPromptTask, setRecallPromptTask] = useState<string | null>(null);
   const [quickRecallText, setQuickRecallText] = useState('');
+  const [focusTrigger, setFocusTrigger] = useState<ExternalFocusTrigger | null>(null);
 
   const userId = user?.id;
   const userSettings = useUserSettings(userId, showToast);
@@ -50,7 +50,7 @@ export default function App() {
   const tasksApi = useTasks(userId, showToast);
   const tracker = useTracker(userId, showToast, userSettings.streakShieldsUsed);
   const learning = useLearningLab(userId, showToast);
-  const notion = useNotionTasks();
+  const recovery = useRecovery(userId, showToast);
   const coach = useCoach(userId, showToast, {
     botProfile: userSettings.botProfile,
     habits: gamification.habits,
@@ -206,6 +206,19 @@ export default function App() {
     [tasksApi, gamification],
   );
 
+  const handleSetTaskStatus = useCallback(
+    async (id: string, status: 'todo' | 'doing' | 'done') => {
+      const res = await tasksApi.setTaskStatus(id, status);
+      if (!res) return;
+      if (res.nextStatus === 'done' && res.prevStatus !== 'done') {
+        await gamification.awardXp('task', res.task.id, `Task: ${res.task.title}`);
+      } else if (res.prevStatus === 'done' && res.nextStatus !== 'done') {
+        await gamification.revokeXp('task', res.task.id, res.task.title);
+      }
+    },
+    [tasksApi, gamification],
+  );
+
   const handleReviewCard = useCallback(
     async (card: Flashcard, rating: ReviewRating, confidence: ConfidenceLevel) => {
       const wasLastDue =
@@ -272,21 +285,6 @@ export default function App() {
     [tracker, gamification],
   );
 
-  const handleImportNotion = useCallback(
-    async (item: NotionTask) => {
-      const created = await tasksApi.createTask({
-        title: item.title,
-        due_date: item.dueDate,
-        category: 'Notion',
-        notes: item.url ? `Imported from Notion: ${item.url}` : 'Imported from Notion',
-      });
-      if (created) {
-        showToast({ message: `Imported "${item.title}" to your tasks`, variant: 'success' });
-      }
-    },
-    [tasksApi, showToast],
-  );
-
   const handleApproveCoachAction = useCallback(
     async (messageId: string, action: ProposedAction) => {
       if (action.type === 'create_task') {
@@ -339,11 +337,6 @@ export default function App() {
         <HeroHeader
           activeTab={activeTab}
           onSelectTab={setActiveTab}
-          streakCurrent={tracker.streakStats.current}
-          streakTotal={tracker.streakStats.total}
-          todayPomos={tracker.studyTotals.todayPomodoroCount}
-          todayStudySeconds={tracker.studyTotals.todaySeconds}
-          roadmapPct={tracker.roadmapProgressPct}
           levelProgress={gamification.levelProgress}
           weeklyBalance={gamification.xpSummary.weeklyBalance}
           botProfile={userSettings.botProfile}
@@ -363,13 +356,18 @@ export default function App() {
         <main className="mt-4 space-y-8">
           {activeTab === 'today' && (
             <section className="space-y-4">
-              <div className="text-center mb-2">
-                <p className="mono-label text-[var(--mut)] mb-2">• Today</p>
-                <h2 className="font-medium text-3xl sm:text-5xl tracking-[-0.04em] leading-tight">
-                  Show up daily and never miss twice.{' '}
-                  <span className="text-[var(--mut)]">Ten minutes still counts.</span>
-                </h2>
-              </div>
+              <DoThisNowCard
+                tasks={tasksApi.tasks}
+                todayStr={tasksApi.todayStr}
+                badDayActive={Boolean(tracker.todayCheckin?.bad_day)}
+                onStartFocus={(taskId, minutes) => {
+                  setFocusTrigger({ key: Date.now(), minutes, taskId });
+                  if (minutes === 10 && !tracker.todayCheckin?.bad_day) {
+                    tracker.upsertTodayCheckin({ bad_day: true });
+                  }
+                }}
+                onCompleteTask={handleToggleTaskComplete}
+              />
 
               <DailyBriefingCard
                 briefing={coach.briefing}
@@ -378,9 +376,9 @@ export default function App() {
                 onGenerate={coach.fetchOrGenerateBriefing}
               />
 
-              {/* Bento Grid: Streak + Checklist + Pomodoro + Stopwatch */}
+              {/* Bento Grid: Streak + Checklist + Merged Timer/Stopwatch */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
-                <div className="lg:col-span-4 lg:row-span-2 flex">
+                <div className="lg:col-span-4 flex">
                   <div className="w-full flex">
                     <StreakCard
                       stats={tracker.streakStats}
@@ -412,21 +410,12 @@ export default function App() {
 
                 <div className="lg:col-span-4 flex">
                   <div className="w-full flex">
-                    <PomodoroCard
+                    <FocusTimerCard
                       tasks={tasksApi.tasks}
                       studyTotals={tracker.studyTotals}
+                      externalTrigger={focusTrigger}
                       onSessionComplete={handleSessionComplete}
                       onAfterWorkSession={(title) => setRecallPromptTask(title)}
-                    />
-                  </div>
-                </div>
-
-                <div className="lg:col-span-8 flex">
-                  <div className="w-full flex">
-                    <StopwatchCard
-                      tasks={tasksApi.tasks}
-                      studyTotals={tracker.studyTotals}
-                      onSaveSession={handleSessionComplete}
                     />
                   </div>
                 </div>
@@ -461,17 +450,11 @@ export default function App() {
                 onCreateTask={tasksApi.createTask}
                 onUpdateTask={tasksApi.updateTask}
                 onToggleComplete={handleToggleTaskComplete}
+                onSetTaskStatus={handleSetTaskStatus}
                 onDeleteTask={tasksApi.deleteTask}
                 onReorderTasks={tasksApi.reorderTasks}
-              />
-
-              {/* Gamification Dashboard Card */}
-              <XpDashboardCard
-                levelProgress={gamification.levelProgress}
-                xpSummary={gamification.xpSummary}
-                studyStreak={tracker.streakStats}
-                habits={gamification.habits}
-                habitStreaks={gamification.habitStreaks}
+                onSaveImportantPoints={learning.addLearningLog}
+                onCreateFlashcard={learning.createCard}
               />
             </section>
           )}
@@ -529,14 +512,20 @@ export default function App() {
             />
           )}
 
-          {activeTab === 'notion' && (
-            <NotionTab
-              items={notion.items}
-              loading={notion.loading}
-              error={notion.error}
-              hasLoaded={notion.hasLoaded}
-              onRefresh={notion.refresh}
-              onImport={handleImportNotion}
+          {activeTab === 'recovery' && (
+            <RecoverySection
+              todayStr={recovery.todayStr}
+              loading={recovery.loading}
+              migrationMissing={recovery.migrationMissing}
+              stats={recovery.stats}
+              checkins={recovery.checkins}
+              slips={recovery.slips}
+              urges={recovery.urges}
+              articleProgress={recovery.articleProgress}
+              onSaveCheckin={recovery.saveCheckin}
+              onLogUrge={recovery.logUrge}
+              onLogSlip={recovery.logSlip}
+              onSaveArticle={recovery.saveArticleProgress}
             />
           )}
         </main>
