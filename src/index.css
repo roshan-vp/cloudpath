@@ -1,0 +1,137 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg: #ffffff;
+  --ink: #0b0d12;
+  --mut: #667085;
+  --gray: #f1f2f4;
+  --line: #e4e6ea;
+  --lime: #d6ff4d;
+  --blk: #0b0d12;
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --bg: #07090d;
+  --ink: #f3f4f6;
+  --mut: #98a2b3;
+  --gray: #151921;
+  --line: #232a36;
+  --blk: #000000;
+  color-scheme: dark;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: 'Inter Tight', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  line-height: 1.5;
+}
+
+.mono-label {
+  font-family: 'JetBrains Mono', ui-monospace, Menlo, monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 0.72rem;
+  font-weight: 500;
+}
+
+.hero-sky {
+  background:
+    radial-gradient(ellipse 38% 14% at 10% 100%, #fff 0, rgba(255, 255, 255, 0) 70%),
+    radial-gradient(ellipse 45% 16% at 55% 104%, #fff 0, rgba(255, 255, 255, 0) 70%),
+    radial-gradient(ellipse 35% 14% at 95% 98%, #fff 0, rgba(255, 255, 255, 0) 70%),
+    linear-gradient(180deg, #0a63e8 0%, #2a93fb 55%, #7cc6ff 100%);
+}
+
+@keyframes marquee-scroll {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.marquee-track {
+  display: flex;
+  gap: 40px;
+  width: max-content;
+  animation: marquee-scroll 40s linear infinite;
+}
+
+.marquee-track:hover {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .marquee-track {
+    animation: none;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+/* Custom circular checkbox matching Cloudpath aesthetic */
+.cp-check {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 9999px;
+  border: 1.5px solid currentColor;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  opacity: 0.85;
+  background: transparent;
+  transition: background-color 150ms ease, opacity 150ms ease;
+}
+
+.cp-check:checked {
+  background: currentColor;
+  opacity: 1;
+}
+
+.cp-check:checked::after {
+  content: '✓';
+  color: var(--cb, var(--bg));
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* Visible keyboard focus ring */
+:focus-visible {
+  outline: 2px solid #2a93fb;
+  outline-offset: 2px;
+}
+
+/* Touch devices always show row action buttons */
+.row-actions {
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+
+.group:hover .row-actions,
+.group:focus-within .row-actions {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .row-actions {
+    opacity: 1;
+  }
+}
