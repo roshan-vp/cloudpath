@@ -44,16 +44,4 @@ export const AI_PROVIDERS: AIProviderConfig[] = [
     dailyLimit: 40,
     isPrimary: false,
   },
-  {
-    id: 'openrouter-free',
-    name: 'OpenRouter Free Router (Backup)',
-    baseUrl: 'https://openrouter.ai/api/v1',
-    model: 'openrouter/free',
-    secretName: 'OPENROUTER_API_KEY',
-    dailyLimit: 40,
-    isPrimary: false,
-    extraHeaders: {
-      'X-Title': 'Cloudpath',
-    },
-  },
 ];
