@@ -3,6 +3,12 @@ export type TaskPriority = 'low' | 'medium' | 'high';
 export type TaskFilter = 'all' | 'today' | 'upcoming' | 'overdue' | 'done';
 export type TaskSort = 'position' | 'priority' | 'due_date';
 
+export interface Subtask {
+  id: string;
+  title: string;
+  done: boolean;
+}
+
 export interface Task {
   id: string;
   user_id?: string;
@@ -14,6 +20,9 @@ export interface Task {
   due_date: string | null;
   position: number;
   is_must_do: boolean;
+  recurrence?: string | null;
+  labels?: string[];
+  subtasks?: Subtask[];
   completed_at: string | null;
   created_at: string;
 }
@@ -61,14 +70,6 @@ export interface Deadline {
   title: string;
   target_at: string;
   category: string;
-}
-
-export interface NotionTask {
-  id: string;
-  title: string;
-  status: string;
-  dueDate: string | null;
-  url: string;
 }
 
 export type CoachMode = 'coach' | 'mentor' | 'interview';
@@ -314,4 +315,49 @@ export interface UserStats {
   last_week_balance: number;
   current_streak: number;
   best_streak: number;
+}
+
+export type RecoveryCheckinStatus = 'clean' | 'slip';
+
+export interface RecoveryCheckin {
+  id: string;
+  user_id?: string;
+  date: string;
+  status: RecoveryCheckinStatus;
+  note: string;
+  created_at: string;
+}
+
+export interface RecoverySlip {
+  id: string;
+  user_id?: string;
+  occurred_at: string;
+  local_date: string;
+  time_of_day: string;
+  place: string;
+  feeling: string;
+  trigger: string;
+  next_step: string;
+  created_at: string;
+}
+
+export interface RecoveryUrge {
+  id: string;
+  user_id?: string;
+  occurred_at: string;
+  local_date: string;
+  intensity_before: number;
+  intensity_after: number | null;
+  action_taken: string;
+  resisted: boolean;
+  created_at: string;
+}
+
+export interface RecoveryArticleProgress {
+  id: string;
+  user_id?: string;
+  day_number: number;
+  read_date: string;
+  reflection: string;
+  created_at: string;
 }

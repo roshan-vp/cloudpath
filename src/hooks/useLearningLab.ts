@@ -132,7 +132,16 @@ export function useLearningLab(userId: string | undefined, showToast: ShowToastF
 
       let deckId = input.deck_id;
       if (!deckId) {
-        if (decks.length > 0) {
+        const tagTerms = (input.tags ?? [])
+          .map((t) => t.trim().toLowerCase())
+          .filter(Boolean);
+        const matchedDeck =
+          tagTerms.length > 0
+            ? decks.find((d) => tagTerms.some((t) => d.title.toLowerCase().includes(t)))
+            : undefined;
+        if (matchedDeck) {
+          deckId = matchedDeck.id;
+        } else if (decks.length > 0) {
           deckId = decks[0].id;
         } else {
           const created = await createDeck('Cloud & DevOps Core', 'Spaced repetition flashcards');

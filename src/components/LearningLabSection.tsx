@@ -1,17 +1,27 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
+  BookmarkPlus,
   BookOpen,
   Bug,
   CheckCircle2,
+  Layers,
   Mic,
   Play,
   Plus,
   RotateCcw,
   Search,
+  Sparkles,
   Square,
   Trash2,
+  X,
 } from 'lucide-react';
 import type { CalibrationBucket, ConfidenceLevel, ReviewRating } from '../lib/sm2';
+import { extractYouTubeLinks } from '../lib/youtube';
+import {
+  extractYouTubeToLearningLab,
+  type YouTubeExtractionResult,
+} from '../lib/youtubeExtract';
+import { MarkdownText } from './MarkdownText';
 import type {
   Deck,
   ErrorLogEntry,
@@ -97,9 +107,19 @@ export function LearningLabSection({
   const [back, setBack] = useState('');
   const [tagsText, setTagsText] = useState('');
 
-  // Active recall state
+  // Active recall & important points state
   const [recallTopic, setRecallTopic] = useState('');
   const [recallText, setRecallText] = useState('');
+  const [pointsSearch, setPointsSearch] = useState('');
+  const [quickPointTopic, setQuickPointTopic] = useState('');
+  const [quickPointText, setQuickPointText] = useState('');
+  const [ytUrlInput, setYtUrlInput] = useState('');
+  const [ytExtracting, setYtExtracting] = useState(false);
+  const [ytError, setYtError] = useState<string | null>(null);
+  const [ytResult, setYtResult] = useState<YouTubeExtractionResult | null>(null);
+  const [ytSelPoints, setYtSelPoints] = useState<boolean[]>([]);
+  const [ytSelCards, setYtSelCards] = useState<boolean[]>([]);
+  const [ytSaving, setYtSaving] = useState(false);
 
   // Error log state
   const [errTopic, setErrTopic] = useState('');
@@ -525,26 +545,297 @@ export function LearningLabSection({
         </div>
       </div>
 
-      {/* Recent Active Recall Entries */}
-      {learningLogs.length > 0 && (
-        <div className="rounded-[24px] p-5 bg-[var(--gray)] border border-[var(--line)]">
-          <span className="mono-label text-[var(--mut)] block mb-2">Recent Active Recall Log</span>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            {learningLogs.slice(0, 3).map((entry) => (
-              <div
-                key={entry.id}
-                className="rounded-2xl bg-[var(--bg)] border border-[var(--line)] p-3.5 text-xs"
-              >
-                <div className="flex justify-between gap-2 text-[var(--mut)] mono-label text-[10px] mb-1">
-                  <span>{entry.topic}</span>
-                  <span>{entry.date}</span>
-                </div>
-                <p className="line-clamp-3 text-[var(--ink)]">{entry.recall_text}</p>
-              </div>
-            ))}
+      {/* Collected Important Points & Active Recall Notes */}
+      <div className="rounded-[24px] p-6 bg-[var(--gray)] border border-[var(--line)] space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span className="mono-label text-[#0a63e8] dark:text-[#7cc6ff] flex items-center gap-1.5">
+              <BookmarkPlus className="w-3.5 h-3.5" aria-hidden="true" />
+              Important Points & Active Recall Notes
+            </span>
+            <h3 className="font-medium text-lg">Collected Study Takeaways</h3>
+          </div>
+
+          <div className="relative w-full sm:w-64">
+            <Search className="w-3.5 h-3.5 text-[var(--mut)] absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="search"
+              value={pointsSearch}
+              onChange={(e) => setPointsSearch(e.target.value)}
+              placeholder="Filter important points…"
+              className="w-full pl-8 pr-3 py-1.5 rounded-full border border-[var(--line)] bg-[var(--bg)] text-xs"
+            />
           </div>
         </div>
-      )}
+
+        {/* Quick Collect Important Point Form */}
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!quickPointText.trim()) return;
+            await onAddLearningLog(
+              quickPointTopic.trim() || 'Important point',
+              quickPointText.trim(),
+            );
+            setQuickPointText('');
+          }}
+          className="grid grid-cols-1 sm:grid-cols-12 gap-2"
+        >
+          <input
+            type="text"
+            value={quickPointTopic}
+            onChange={(e) => setQuickPointTopic(e.target.value)}
+            placeholder="Topic / chapter (e.g. Router chpt)"
+            className="sm:col-span-4 px-3 py-2 rounded-xl border border-[var(--line)] bg-[var(--bg)] text-xs"
+          />
+          <input
+            type="text"
+            value={quickPointText}
+            onChange={(e) => setQuickPointText(e.target.value)}
+            placeholder="Add an important point or paste video URL + note…"
+            className="sm:col-span-6 px-3 py-2 rounded-xl border border-[var(--line)] bg-[var(--bg)] text-xs"
+          />
+          <button
+            type="submit"
+            className="sm:col-span-2 px-4 py-2 rounded-full bg-[#d6ff4d] text-[#0b0d12] mono-label text-xs font-semibold hover:brightness-95"
+          >
+            Collect
+          </button>
+        </form>
+
+        {/* Extract from YouTube URL directly inside Learning Lab */}
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!ytUrlInput.trim() || ytExtracting) return;
+            setYtExtracting(true);
+            setYtError(null);
+            try {
+              const res = await extractYouTubeToLearningLab({ url: ytUrlInput.trim() });
+              setYtResult(res);
+              setYtSelPoints(res.importantPoints.map(() => true));
+              setYtSelCards(res.flashcards.map(() => true));
+            } catch (err) {
+              setYtError(err instanceof Error ? err.message : 'YouTube extraction failed.');
+            } finally {
+              setYtExtracting(false);
+            }
+          }}
+          className="flex flex-col sm:flex-row gap-2"
+        >
+          <input
+            type="url"
+            value={ytUrlInput}
+            onChange={(e) => setYtUrlInput(e.target.value)}
+            placeholder="Paste any YouTube link (e.g. https://youtu.be/p9ScLm9S3B4) to extract points & flashcards…"
+            className="flex-1 px-3 py-2 rounded-xl border border-[var(--line)] bg-[var(--bg)] text-xs"
+          />
+          <button
+            type="submit"
+            disabled={ytExtracting || !ytUrlInput.trim()}
+            className="px-4 py-2 rounded-full bg-[#0a63e8] text-white mono-label text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:brightness-110 disabled:opacity-50"
+          >
+            <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+            {ytExtracting ? 'Extracting…' : 'Extract from YouTube'}
+          </button>
+        </form>
+
+        {ytError && (
+          <p className="text-xs text-red-600 dark:text-red-400" role="alert">
+            {ytError}
+          </p>
+        )}
+
+        {ytResult && (
+          <div className="rounded-2xl bg-[var(--bg)] border border-[#2a93fb]/50 p-4 space-y-3 text-xs">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <span className="mono-label text-[10px] text-[#0a63e8] dark:text-[#7cc6ff] block">
+                  Extracted from YouTube ·{' '}
+                  {ytResult.hasTranscript ? 'From transcript' : 'From video title & topic'}
+                </span>
+                <p className="font-semibold text-sm">
+                  {ytResult.videoTitle}
+                  {ytResult.authorName ? ` · ${ytResult.authorName}` : ''}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setYtResult(null)}
+                aria-label="Close YouTube extraction preview"
+                className="p-1 rounded-full text-[var(--mut)] hover:text-[var(--ink)]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {ytResult.importantPoints.length > 0 && (
+              <div className="space-y-1">
+                <span className="mono-label text-[10px] text-[var(--mut)] block">
+                  Important Points
+                </span>
+                {ytResult.importantPoints.map((pt, idx) => (
+                  <label key={idx} className="flex items-start gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(ytSelPoints[idx])}
+                      onChange={(e) =>
+                        setYtSelPoints((prev) =>
+                          prev.map((v, i) => (i === idx ? e.target.checked : v)),
+                        )
+                      }
+                      className="mt-0.5"
+                    />
+                    <span>{pt}</span>
+                  </label>
+                ))}
+              </div>
+            )}
+
+            {ytResult.flashcards.length > 0 && (
+              <div className="space-y-1.5 pt-2 border-t border-[var(--line)]">
+                <span className="mono-label text-[10px] text-[var(--mut)] block">
+                  Suggested Flashcards
+                </span>
+                {ytResult.flashcards.map((c, idx) => (
+                  <label
+                    key={idx}
+                    className="flex items-start gap-2 cursor-pointer rounded-xl bg-[var(--gray)] p-2.5"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={Boolean(ytSelCards[idx])}
+                      onChange={(e) =>
+                        setYtSelCards((prev) =>
+                          prev.map((v, i) => (i === idx ? e.target.checked : v)),
+                        )
+                      }
+                      className="mt-0.5"
+                    />
+                    <div>
+                      <p className="font-medium">Q: {c.front}</p>
+                      <p className="text-[var(--mut)]">A: {c.back}</p>
+                    </div>
+                  </label>
+                ))}
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={ytSaving}
+                onClick={async () => {
+                  setYtSaving(true);
+                  try {
+                    const pts = ytResult.importantPoints.filter((_, i) => ytSelPoints[i]);
+                    const cds = ytResult.flashcards.filter((_, i) => ytSelCards[i]);
+                    if (pts.length > 0) {
+                      const body = `${pts.map((p) => `- ${p}`).join('\n')}\n\nSource: ${ytResult.videoTitle}${ytResult.authorName ? ` (${ytResult.authorName})` : ''} — ${ytResult.videoUrl}`;
+                      await onAddLearningLog(ytResult.topic || ytResult.videoTitle, body);
+                    }
+                    for (const card of cds) {
+                      await onCreateCard({
+                        deck_id: selectedDeckId !== 'all' ? selectedDeckId : undefined,
+                        front: card.front,
+                        back: card.back,
+                        tags: card.tags.length > 0 ? card.tags : ['youtube'],
+                      });
+                    }
+                    setYtResult(null);
+                    setYtUrlInput('');
+                  } finally {
+                    setYtSaving(false);
+                  }
+                }}
+                className="px-4 py-1.5 rounded-full bg-[#d6ff4d] text-[#0b0d12] mono-label text-xs font-semibold hover:brightness-95 disabled:opacity-50"
+              >
+                {ytSaving ? 'Adding…' : 'Add Selected to Learning Lab'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {(() => {
+          const q = pointsSearch.trim().toLowerCase();
+          const filteredLogs = learningLogs.filter(
+            (entry) =>
+              !q ||
+              entry.topic.toLowerCase().includes(q) ||
+              entry.recall_text.toLowerCase().includes(q),
+          );
+          if (filteredLogs.length === 0) {
+            return (
+              <p className="text-xs text-[var(--mut)] py-5 text-center rounded-2xl border border-dashed border-[var(--line)]">
+                No important points collected yet. Add one above or collect directly from any task!
+              </p>
+            );
+          }
+          return (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[420px] overflow-y-auto pr-1">
+              {filteredLogs.slice(0, 30).map((entry) => {
+                const ytLinks = extractYouTubeLinks(entry.recall_text);
+                return (
+                  <div
+                    key={entry.id}
+                    className="rounded-2xl bg-[var(--bg)] border border-[var(--line)] p-4 text-xs flex flex-col justify-between gap-2.5"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex-1 min-w-0 space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-2 text-[var(--mut)] mono-label text-[10px]">
+                          <span className="text-[var(--ink)] font-semibold">{entry.topic}</span>
+                          <span>· {entry.date}</span>
+                        </div>
+                        <MarkdownText text={entry.recall_text} className="text-xs text-[var(--ink)]" />
+                      </div>
+
+                      {ytLinks[0] && (
+                        <a
+                          href={ytLinks[0].url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title={`Watch on YouTube (${ytLinks[0].url})`}
+                          className="relative w-20 h-11 rounded-xl overflow-hidden border border-[var(--line)] hover:border-[#2a93fb] shrink-0 group/yt"
+                        >
+                          <img
+                            src={ytLinks[0].thumbnailUrl}
+                            alt={`YouTube thumbnail for ${entry.topic}`}
+                            loading="lazy"
+                            className="w-full h-full object-cover"
+                          />
+                          <span className="absolute inset-0 bg-black/25 flex items-center justify-center">
+                            <span className="w-5 h-5 rounded-full bg-red-600 text-white flex items-center justify-center">
+                              <Play className="w-2.5 h-2.5 fill-current ml-0.5" aria-hidden="true" />
+                            </span>
+                          </span>
+                        </a>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-end gap-1.5 pt-1 border-t border-[var(--line)]">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onCreateCard({
+                            deck_id: selectedDeckId !== 'all' ? selectedDeckId : undefined,
+                            front: `${entry.topic}: key takeaway`,
+                            back: entry.recall_text.slice(0, 800),
+                            tags: ['important-point'],
+                          })
+                        }
+                        className="px-2.5 py-1 rounded-full border border-[var(--line)] hover:border-[#2a93fb] mono-label text-[10px] inline-flex items-center gap-1"
+                      >
+                        <Layers className="w-3 h-3" aria-hidden="true" />
+                        Turn into Flashcard
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })()}
+      </div>
 
       {/* Row 2: Error Log + Weekly Teach It Out Loud */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
@@ -772,18 +1063,18 @@ export function LearningLabSection({
               onSetSkillLevel(newSkill.trim(), 'seen');
               setNewSkill('');
             }}
-            className="flex gap-2"
+            className="flex gap-2 w-full sm:w-auto"
           >
             <input
               type="text"
               value={newSkill}
               onChange={(e) => setNewSkill(e.target.value)}
               placeholder="Add skill (e.g. IAM, Helm)…"
-              className="px-3 py-1.5 rounded-full border border-[var(--line)] bg-[var(--bg)] text-xs"
+              className="flex-1 min-w-0 sm:w-48 px-3 py-1.5 rounded-full border border-[var(--line)] bg-[var(--bg)] text-xs"
             />
             <button
               type="submit"
-              className="px-3.5 py-1.5 rounded-full bg-[#0b0d12] text-white dark:bg-[#d6ff4d] dark:text-[#0b0d12] mono-label text-xs"
+              className="px-3.5 py-1.5 rounded-full bg-[#0b0d12] text-white dark:bg-[#d6ff4d] dark:text-[#0b0d12] mono-label text-xs shrink-0"
             >
               Add
             </button>
@@ -794,16 +1085,16 @@ export function LearningLabSection({
           {skills.map((s) => (
             <div
               key={s.skill}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[var(--bg)] border border-[var(--line)] px-4 py-2.5"
+              className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 rounded-2xl bg-[var(--bg)] border border-[var(--line)] px-4 py-3"
             >
               <span className="font-medium text-sm">{s.skill}</span>
-              <div className="flex flex-wrap gap-1">
+              <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-1.5 w-full sm:w-auto">
                 {SKILL_LEVELS.map((lvl) => (
                   <button
                     key={lvl.value}
                     type="button"
                     onClick={() => onSetSkillLevel(s.skill, lvl.value)}
-                    className={`mono-label text-[10px] px-2.5 py-1 rounded-full border transition ${
+                    className={`mono-label text-[10px] px-2.5 py-1.5 sm:py-1 rounded-full border transition text-center whitespace-nowrap ${
                       s.level === lvl.value
                         ? 'bg-[#d6ff4d] text-[#0b0d12] border-[#d6ff4d] font-semibold'
                         : 'border-[var(--line)] text-[var(--mut)] hover:text-[var(--ink)]'

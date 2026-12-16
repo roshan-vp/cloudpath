@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { formatLocalDate } from '../lib/dates';
-import type { Task, TaskPriority, TaskStatus, ToastItem } from '../types';
+import { computeNextDueDate } from '../lib/todoistParser';
+import type { Subtask, Task, TaskPriority, TaskStatus, ToastItem } from '../types';
 
 export interface CreateTaskInput {
   title: string;
@@ -10,6 +11,48 @@ export interface CreateTaskInput {
   category?: string;
   due_date?: string | null;
   is_must_do?: boolean;
+  recurrence?: string | null;
+  labels?: string[];
+  subtasks?: Subtask[];
+}
+
+type TaskExtras = {
+  recurrence?: string | null;
+  labels?: string[];
+  subtasks?: Subtask[];
+};
+
+const EXTRAS_KEY = 'cloudpath:task-extras';
+
+function readLocalExtras(): Record<string, TaskExtras> {
+  try {
+    const raw = window.localStorage.getItem(EXTRAS_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, TaskExtras>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeLocalExtra(taskId: string, patch: TaskExtras) {
+  try {
+    const all = readLocalExtras();
+    all[taskId] = { ...all[taskId], ...patch };
+    window.localStorage.setItem(EXTRAS_KEY, JSON.stringify(all));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function isMissingColumnErr(err: { code?: string; message?: string } | null): boolean {
+  if (!err) return false;
+  const msg = (err.message ?? '').toLowerCase();
+  return (
+    err.code === 'PGRST204' ||
+    err.code === '42703' ||
+    msg.includes('subtasks') ||
+    msg.includes('recurrence') ||
+    msg.includes('labels')
+  );
 }
 
 type ShowToastFn = (toast: Omit<ToastItem, 'id'>, durationMs?: number) => string;
@@ -35,7 +78,17 @@ export function useTasks(userId: string | undefined, showToast: ShowToastFn) {
     if (error) {
       showToast({ message: `Failed to load tasks: ${error.message}`, variant: 'error' });
     } else {
-      setTasks((data ?? []) as Task[]);
+      const localExtras = readLocalExtras();
+      const normalized = ((data ?? []) as Task[]).map((t) => {
+        const ex = localExtras[t.id];
+        return {
+          ...t,
+          recurrence: t.recurrence ?? ex?.recurrence ?? null,
+          labels: Array.isArray(t.labels) ? t.labels : ex?.labels ?? [],
+          subtasks: Array.isArray(t.subtasks) ? t.subtasks : ex?.subtasks ?? [],
+        };
+      });
+      setTasks(normalized);
     }
     setLoading(false);
   }, [userId, showToast]);
@@ -84,27 +137,57 @@ export function useTasks(userId: string | undefined, showToast: ShowToastFn) {
         due_date: input.due_date ?? null,
         position: maxPos + 1,
         is_must_do: Boolean(input.is_must_do),
+        recurrence: input.recurrence ?? null,
+        labels: input.labels ?? [],
+        subtasks: input.subtasks ?? [],
         completed_at: null,
         created_at: new Date().toISOString(),
       };
 
       setTasks((prev) => [...prev, optimistic]);
 
-      const { data, error } = await supabase
+      const baseInsert = {
+        id: tempId,
+        title: optimistic.title,
+        notes: optimistic.notes,
+        status: optimistic.status,
+        priority: optimistic.priority,
+        category: optimistic.category,
+        due_date: optimistic.due_date,
+        position: optimistic.position,
+        is_must_do: optimistic.is_must_do,
+      };
+
+      const hasExtras =
+        Boolean(optimistic.recurrence) ||
+        (optimistic.labels?.length ?? 0) > 0 ||
+        (optimistic.subtasks?.length ?? 0) > 0;
+
+      const insertPayload = hasExtras
+        ? {
+            ...baseInsert,
+            recurrence: optimistic.recurrence,
+            labels: optimistic.labels,
+            subtasks: optimistic.subtasks,
+          }
+        : baseInsert;
+
+      let { data, error } = await supabase
         .from('tasks')
-        .insert({
-          id: tempId,
-          title: optimistic.title,
-          notes: optimistic.notes,
-          status: optimistic.status,
-          priority: optimistic.priority,
-          category: optimistic.category,
-          due_date: optimistic.due_date,
-          position: optimistic.position,
-          is_must_do: optimistic.is_must_do,
-        })
+        .insert(insertPayload)
         .select('*')
         .single();
+
+      if (error && hasExtras && isMissingColumnErr(error)) {
+        writeLocalExtra(tempId, {
+          recurrence: optimistic.recurrence,
+          labels: optimistic.labels,
+          subtasks: optimistic.subtasks,
+        });
+        const retry = await supabase.from('tasks').insert(baseInsert).select('*').single();
+        data = retry.data;
+        error = retry.error;
+      }
 
       if (error) {
         setTasks((prev) => prev.filter((t) => t.id !== tempId));
@@ -112,7 +195,16 @@ export function useTasks(userId: string | undefined, showToast: ShowToastFn) {
         return null;
       }
 
-      const saved = data as Task;
+      const saved = {
+        ...(data as Task),
+        recurrence: (data as Task).recurrence ?? optimistic.recurrence ?? null,
+        labels: Array.isArray((data as Task).labels)
+          ? (data as Task).labels
+          : optimistic.labels ?? [],
+        subtasks: Array.isArray((data as Task).subtasks)
+          ? (data as Task).subtasks
+          : optimistic.subtasks ?? [],
+      };
       setTasks((prev) => prev.map((t) => (t.id === tempId ? saved : t)));
       return saved;
     },
@@ -144,7 +236,20 @@ export function useTasks(userId: string | undefined, showToast: ShowToastFn) {
       const snapshot = existing;
       setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, ...nextPatch } : t)));
 
-      const { error } = await supabase.from('tasks').update(nextPatch).eq('id', id);
+      let { error } = await supabase.from('tasks').update(nextPatch).eq('id', id);
+      if (error && isMissingColumnErr(error)) {
+        writeLocalExtra(id, {
+          ...(nextPatch.recurrence !== undefined ? { recurrence: nextPatch.recurrence } : {}),
+          ...(nextPatch.labels !== undefined ? { labels: nextPatch.labels } : {}),
+          ...(nextPatch.subtasks !== undefined ? { subtasks: nextPatch.subtasks } : {}),
+        });
+        const { recurrence: _r, labels: _l, subtasks: _s, ...corePatch } = nextPatch;
+        if (Object.keys(corePatch).length === 0) {
+          return true;
+        }
+        const retry = await supabase.from('tasks').update(corePatch).eq('id', id);
+        error = retry.error;
+      }
       if (error) {
         setTasks((prev) => prev.map((t) => (t.id === id ? snapshot : t)));
         showToast({ message: `Update failed: ${error.message}`, variant: 'error' });
@@ -156,10 +261,35 @@ export function useTasks(userId: string | undefined, showToast: ShowToastFn) {
   );
 
   const toggleComplete = useCallback(
-    async (id: string): Promise<{ task: Task; nextDone: boolean } | null> => {
+    async (
+      id: string,
+    ): Promise<{ task: Task; nextDone: boolean; recurringRescheduled?: boolean } | null> => {
       const existing = tasks.find((t) => t.id === id);
       if (!existing) return null;
       const nextDone = existing.status !== 'done';
+
+      if (nextDone && existing.recurrence) {
+        const nextDue = computeNextDueDate(
+          existing.due_date,
+          existing.recurrence,
+          formatLocalDate(),
+        );
+        const resetSubtasks = (existing.subtasks ?? []).map((s) => ({ ...s, done: false }));
+        const ok = await updateTask(id, {
+          status: 'todo',
+          due_date: nextDue,
+          completed_at: null,
+          subtasks: resetSubtasks,
+        });
+        if (ok) {
+          showToast({
+            message: `Completed "${existing.title}" · Next due ${nextDue}`,
+            variant: 'success',
+          });
+        }
+        return ok ? { task: existing, nextDone: true, recurringRescheduled: true } : null;
+      }
+
       const nextStatus: TaskStatus = nextDone ? 'done' : 'todo';
       const ok = await updateTask(id, {
         status: nextStatus,
@@ -167,7 +297,29 @@ export function useTasks(userId: string | undefined, showToast: ShowToastFn) {
       });
       return ok ? { task: existing, nextDone } : null;
     },
-    [tasks, updateTask],
+    [tasks, updateTask, showToast],
+  );
+
+  const setTaskStatus = useCallback(
+    async (
+      id: string,
+      nextStatus: TaskStatus,
+    ): Promise<{ task: Task; prevStatus: TaskStatus; nextStatus: TaskStatus } | null> => {
+      const existing = tasks.find((t) => t.id === id);
+      if (!existing || existing.status === nextStatus) return null;
+
+      if (nextStatus === 'done' && existing.recurrence) {
+        const res = await toggleComplete(id);
+        return res ? { task: existing, prevStatus: existing.status, nextStatus: 'done' } : null;
+      }
+
+      const ok = await updateTask(id, {
+        status: nextStatus,
+        completed_at: nextStatus === 'done' ? new Date().toISOString() : null,
+      });
+      return ok ? { task: existing, prevStatus: existing.status, nextStatus } : null;
+    },
+    [tasks, toggleComplete, updateTask],
   );
 
   const deleteTask = useCallback(
@@ -258,6 +410,7 @@ export function useTasks(userId: string | undefined, showToast: ShowToastFn) {
     createTask,
     updateTask,
     toggleComplete,
+    setTaskStatus,
     deleteTask,
     reorderTasks,
   };

@@ -1,7 +1,31 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { CheckCircle2, ChevronDown, ChevronRight, Pin, Plus, Search } from 'lucide-react';
+import {
+  Check,
+  CheckCircle2,
+  CheckSquare,
+  ChevronDown,
+  ChevronRight,
+  Columns3,
+  List,
+  Pencil,
+  Pin,
+  Play,
+  Plus,
+  Repeat,
+  Search,
+  X,
+} from 'lucide-react';
 import type { CreateTaskInput } from '../hooks/useTasks';
-import type { Task, TaskFilter, TaskPriority, TaskSort } from '../types';
+import {
+  DEFAULT_TASK_CATEGORIES,
+  loadTaskCategories,
+  mergeTaskCategories,
+  normalizeCategoryName,
+  saveTaskCategories,
+} from '../lib/taskCategories';
+import { formatRecurrenceLabel, parseQuickTask } from '../lib/todoistParser';
+import { extractYouTubeLinks } from '../lib/youtube';
+import type { Task, TaskFilter, TaskPriority, TaskSort, TaskStatus } from '../types';
 import { TaskRow } from './TaskRow';
 
 interface Props {
@@ -12,8 +36,15 @@ interface Props {
   onCreateTask: (input: CreateTaskInput) => Promise<Task | null>;
   onUpdateTask: (id: string, patch: Partial<Task>) => Promise<boolean>;
   onToggleComplete: (id: string) => void;
+  onSetTaskStatus?: (id: string, status: TaskStatus) => void;
   onDeleteTask: (id: string) => void;
   onReorderTasks: (draggedId: string, targetId: string) => void;
+  onSaveImportantPoints?: (topic: string, recallText: string) => Promise<unknown>;
+  onCreateFlashcard?: (input: {
+    front: string;
+    back: string;
+    tags?: string[];
+  }) => Promise<unknown>;
 }
 
 const PRIORITY_RANK: Record<TaskPriority, number> = { high: 0, medium: 1, low: 2 };
@@ -26,20 +57,90 @@ export function TasksBoard({
   onCreateTask,
   onUpdateTask,
   onToggleComplete,
+  onSetTaskStatus,
   onDeleteTask,
   onReorderTasks,
+  onSaveImportantPoints,
+  onCreateFlashcard,
 }: Props) {
   const [title, setTitle] = useState('');
   const [priority, setPriority] = useState<TaskPriority>('medium');
+  const [savedCategories, setSavedCategories] = useState<string[]>(() => loadTaskCategories());
   const [category, setCategory] = useState('AWS');
+  const [categoryManagerOpen, setCategoryManagerOpen] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState('');
+  const [renamingCat, setRenamingCat] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
   const [dueDate, setDueDate] = useState('');
+  const [recurrenceNew, setRecurrenceNew] = useState('');
   const [mustDoNew, setMustDoNew] = useState(false);
 
+  const allCategories = useMemo(
+    () =>
+      mergeTaskCategories(
+        savedCategories,
+        tasks.map((t) => t.category),
+      ),
+    [savedCategories, tasks],
+  );
+
+  function addCategory(raw: string): string | null {
+    const clean = normalizeCategoryName(raw);
+    if (!clean) return null;
+    const existing = allCategories.find((c) => c.toLowerCase() === clean.toLowerCase());
+    if (existing) {
+      setCategory(existing);
+      return existing;
+    }
+    const next = saveTaskCategories([...savedCategories, clean]);
+    setSavedCategories(next);
+    setCategory(clean);
+    return clean;
+  }
+
+  async function renameCategory(oldName: string, rawNew: string) {
+    const clean = normalizeCategoryName(rawNew);
+    if (!clean || clean === oldName) {
+      setRenamingCat(null);
+      return;
+    }
+    const base = savedCategories.includes(oldName) ? savedCategories : allCategories;
+    const next = saveTaskCategories(base.map((c) => (c === oldName ? clean : c)));
+    setSavedCategories(next);
+    if (category === oldName) setCategory(clean);
+    setRenamingCat(null);
+
+    const matchingTasks = tasks.filter(
+      (t) => t.category.trim().toLowerCase() === oldName.toLowerCase(),
+    );
+    await Promise.all(matchingTasks.map((t) => onUpdateTask(t.id, { category: clean })));
+  }
+
+  function removeCategory(name: string) {
+    const current = savedCategories.length > 0 ? savedCategories : [...DEFAULT_TASK_CATEGORIES];
+    const remaining = current.filter((c) => c !== name);
+    if (remaining.length === 0) return;
+    const next = saveTaskCategories(remaining);
+    setSavedCategories(next);
+    if (category === name) setCategory(next[0] ?? 'General');
+  }
+
+  const [viewMode, setViewMode] = useState<'list' | 'board'>('list');
   const [filter, setFilter] = useState<TaskFilter>('all');
   const [search, setSearch] = useState('');
   const [sortBy, setSortBy] = useState<TaskSort>('position');
   const [showDoneSection, setShowDoneSection] = useState(true);
   const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [boardDragId, setBoardDragId] = useState<string | null>(null);
+
+  const parsedPreview = useMemo(() => parseQuickTask(title, todayStr), [title, todayStr]);
+  const hasQuickTokens = Boolean(
+    parsedPreview.priority ||
+      parsedPreview.category ||
+      parsedPreview.labels.length > 0 ||
+      parsedPreview.due_date ||
+      parsedPreview.recurrence,
+  );
 
   const mustDoTasks = useMemo(
     () => tasks.filter((t) => t.is_must_do && t.status !== 'done').slice(0, 3),
@@ -50,7 +151,7 @@ export function TasksBoard({
     const q = search.trim().toLowerCase();
     const list = tasks.filter((t) => {
       if (q) {
-        const hay = `${t.title} ${t.notes} ${t.category}`.toLowerCase();
+        const hay = `${t.title} ${t.notes} ${t.category} ${(t.labels ?? []).join(' ')}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       if (filter === 'done') return t.status === 'done';
@@ -81,16 +182,23 @@ export function TasksBoard({
   async function handleAdd(e: FormEvent) {
     e.preventDefault();
     if (!title.trim()) return;
+    const parsed = parseQuickTask(title, todayStr);
+    const finalTitle = parsed.title || title.trim();
+    const resolvedCategory = normalizeCategoryName(parsed.category ?? category) || 'General';
+    addCategory(resolvedCategory);
     const created = await onCreateTask({
-      title,
-      priority,
-      category,
-      due_date: dueDate || null,
+      title: finalTitle,
+      priority: parsed.priority ?? priority,
+      category: resolvedCategory,
+      due_date: parsed.due_date !== undefined ? parsed.due_date : dueDate || null,
       is_must_do: mustDoNew,
+      recurrence: parsed.recurrence ?? (recurrenceNew || null),
+      labels: parsed.labels,
     });
     if (created) {
       setTitle('');
       setMustDoNew(false);
+      setRecurrenceNew('');
     }
   }
 
@@ -132,6 +240,37 @@ export function TasksBoard({
             <option value="priority">Priority</option>
             <option value="due_date">Due Date</option>
           </select>
+
+          <div
+            className="inline-flex rounded-full border border-[var(--line)] bg-[var(--bg)] p-0.5"
+            role="group"
+            aria-label="Task view mode"
+          >
+            <button
+              type="button"
+              onClick={() => setViewMode('list')}
+              className={`px-2.5 py-1 rounded-full mono-label text-[11px] inline-flex items-center gap-1 transition ${
+                viewMode === 'list'
+                  ? 'bg-[#0b0d12] text-[#d6ff4d]'
+                  : 'text-[var(--mut)] hover:text-[var(--ink)]'
+              }`}
+            >
+              <List className="w-3.5 h-3.5" aria-hidden="true" />
+              List
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('board')}
+              className={`px-2.5 py-1 rounded-full mono-label text-[11px] inline-flex items-center gap-1 transition ${
+                viewMode === 'board'
+                  ? 'bg-[#0b0d12] text-[#d6ff4d]'
+                  : 'text-[var(--mut)] hover:text-[var(--ink)]'
+              }`}
+            >
+              <Columns3 className="w-3.5 h-3.5" aria-hidden="true" />
+              Board
+            </button>
+          </div>
         </div>
       </div>
 
@@ -180,14 +319,14 @@ export function TasksBoard({
         )}
       </div>
 
-      {/* Add Task Form */}
+      {/* Add Task Form (supports Todoist-style natural language) */}
       <form onSubmit={handleAdd} className="space-y-2.5">
         <div className="flex flex-col sm:flex-row gap-2">
           <input
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="Add your own task and press Enter… (e.g. Deploy S3 static site with Terraform)"
+            placeholder='Quick add… try "Deploy VPC tomorrow p1 #AWS @lab every week"'
             aria-label="New task title"
             className="flex-1 px-4 py-3 rounded-2xl border border-[var(--line)] bg-[var(--bg)] text-sm"
           />
@@ -199,6 +338,41 @@ export function TasksBoard({
             Add task
           </button>
         </div>
+
+        {hasQuickTokens && (
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px] px-1">
+            <span className="mono-label text-[10px] text-[var(--mut)]">Parsed:</span>
+            {parsedPreview.priority && (
+              <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/30 font-mono">
+                {parsedPreview.priority}
+              </span>
+            )}
+            {parsedPreview.category && (
+              <span className="px-2 py-0.5 rounded-full bg-[var(--bg)] border border-[var(--line)] font-mono">
+                #{parsedPreview.category}
+              </span>
+            )}
+            {parsedPreview.due_date && (
+              <span className="px-2 py-0.5 rounded-full bg-[#0a63e8]/15 text-[#0a63e8] dark:text-[#7cc6ff] border border-[#2a93fb]/30 font-mono">
+                {parsedPreview.due_date === todayStr ? 'Today' : parsedPreview.due_date}
+              </span>
+            )}
+            {parsedPreview.recurrence && (
+              <span className="px-2 py-0.5 rounded-full bg-[#0a63e8]/15 text-[#0a63e8] dark:text-[#7cc6ff] border border-[#2a93fb]/30 inline-flex items-center gap-1 font-mono">
+                <Repeat className="w-3 h-3" aria-hidden="true" />
+                {formatRecurrenceLabel(parsedPreview.recurrence)}
+              </span>
+            )}
+            {parsedPreview.labels.map((lbl) => (
+              <span
+                key={lbl}
+                className="px-2 py-0.5 rounded-full bg-[#d6ff4d]/25 border border-[#d6ff4d]/50 font-mono"
+              >
+                @{lbl}
+              </span>
+            ))}
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <select
@@ -212,14 +386,43 @@ export function TasksBoard({
             <option value="high">High priority</option>
           </select>
 
-          <input
-            type="text"
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
-            placeholder="Category"
-            aria-label="New task category"
-            className="px-3 py-1.5 rounded-full border border-[var(--line)] bg-[var(--bg)] w-28"
-          />
+          <div className="inline-flex items-center gap-1">
+            <select
+              value={allCategories.includes(category) ? category : allCategories[0] ?? 'AWS'}
+              onChange={(e) => {
+                if (e.target.value === '__add__') {
+                  setCategoryManagerOpen(true);
+                  return;
+                }
+                setCategory(e.target.value);
+              }}
+              aria-label="New task category"
+              className="px-3 py-1.5 rounded-full border border-[var(--line)] bg-[var(--bg)]"
+            >
+              {allCategories.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat}
+                </option>
+              ))}
+              <option value="__add__">+ Add category…</option>
+            </select>
+
+            <button
+              type="button"
+              onClick={() => setCategoryManagerOpen((v) => !v)}
+              aria-expanded={categoryManagerOpen}
+              aria-label="Add or edit categories"
+              title="Add or edit categories"
+              className={`px-2.5 py-1.5 rounded-full border text-xs inline-flex items-center gap-1 transition ${
+                categoryManagerOpen
+                  ? 'bg-[#0a63e8] border-[#0a63e8] text-white'
+                  : 'border-[var(--line)] bg-[var(--bg)] text-[var(--mut)] hover:text-[var(--ink)] hover:border-[var(--mut)]'
+              }`}
+            >
+              <Pencil className="w-3 h-3" aria-hidden="true" />
+              <span>Edit</span>
+            </button>
+          </div>
 
           <input
             type="date"
@@ -228,6 +431,20 @@ export function TasksBoard({
             aria-label="New task due date"
             className="px-3 py-1.5 rounded-full border border-[var(--line)] bg-[var(--bg)]"
           />
+
+          <select
+            value={recurrenceNew}
+            onChange={(e) => setRecurrenceNew(e.target.value)}
+            aria-label="New task recurrence"
+            className="px-3 py-1.5 rounded-full border border-[var(--line)] bg-[var(--bg)]"
+          >
+            <option value="">No repeat</option>
+            <option value="daily">Every day</option>
+            <option value="every 3 days">Every 3 days</option>
+            <option value="weekdays">Weekdays</option>
+            <option value="weekly">Every week</option>
+            <option value="monthly">Every month</option>
+          </select>
 
           <label
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border cursor-pointer select-none transition focus-within:ring-2 focus-within:ring-[#2a93fb] ${
@@ -251,6 +468,150 @@ export function TasksBoard({
             <span>Pin to Today (max 3)</span>
           </label>
         </div>
+
+        {categoryManagerOpen && (
+          <div className="rounded-2xl border border-[var(--line)] bg-[var(--bg)] p-3.5 space-y-3 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="mono-label text-[var(--mut)]">
+                Categories · Click to select, pencil to rename
+              </span>
+              <button
+                type="button"
+                onClick={() => setCategoryManagerOpen(false)}
+                className="text-[var(--mut)] hover:text-[var(--ink)] inline-flex items-center gap-1"
+              >
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
+                Close
+              </button>
+            </div>
+
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={newCategoryName}
+                onChange={(e) => setNewCategoryName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    if (addCategory(newCategoryName)) setNewCategoryName('');
+                  }
+                }}
+                placeholder="Add new category (e.g. Docker, Linux, System Design)…"
+                aria-label="Add new category"
+                className="flex-1 min-w-0 px-3 py-1.5 rounded-full border border-[var(--line)] bg-[var(--gray)] text-[var(--ink)] placeholder:text-[var(--mut)] focus:outline-none focus:border-[#2a93fb]"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  if (addCategory(newCategoryName)) setNewCategoryName('');
+                }}
+                className="px-3.5 py-1.5 rounded-full bg-[#d6ff4d] text-[#0b0d12] mono-label font-semibold inline-flex items-center gap-1 shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                Add category
+              </button>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {allCategories.map((cat) => {
+                const isSelected = category === cat;
+                const isEditingThis = renamingCat === cat;
+                const canDelete = savedCategories.includes(cat) && savedCategories.length > 1;
+
+                if (isEditingThis) {
+                  return (
+                    <div
+                      key={cat}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-full border border-[#2a93fb] bg-[var(--gray)]"
+                    >
+                      <input
+                        type="text"
+                        autoFocus
+                        value={renameDraft}
+                        onChange={(e) => setRenameDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            void renameCategory(cat, renameDraft);
+                          } else if (e.key === 'Escape') {
+                            setRenamingCat(null);
+                          }
+                        }}
+                        className="w-28 bg-transparent text-xs focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void renameCategory(cat, renameDraft)}
+                        aria-label={`Save rename for ${cat}`}
+                        className="text-[#d6ff4d] hover:opacity-80"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRenamingCat(null)}
+                        aria-label="Cancel rename"
+                        className="text-[var(--mut)] hover:text-[var(--ink)]"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div
+                    key={cat}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border transition ${
+                      isSelected
+                        ? 'bg-[#d6ff4d] border-[#d6ff4d] text-[#0b0d12] font-semibold'
+                        : 'bg-[var(--gray)] border-[var(--line)] text-[var(--ink)]'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setCategory(cat)}
+                      className="text-xs"
+                    >
+                      {cat}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRenamingCat(cat);
+                        setRenameDraft(cat);
+                      }}
+                      aria-label={`Rename ${cat}`}
+                      title={`Rename ${cat}`}
+                      className={`p-0.5 rounded-full transition ${
+                        isSelected
+                          ? 'text-[#0b0d12]/70 hover:text-[#0b0d12]'
+                          : 'text-[var(--mut)] hover:text-[var(--ink)]'
+                      }`}
+                    >
+                      <Pencil className="w-2.5 h-2.5" />
+                    </button>
+                    {canDelete && (
+                      <button
+                        type="button"
+                        onClick={() => removeCategory(cat)}
+                        aria-label={`Remove ${cat}`}
+                        title={`Remove ${cat}`}
+                        className={`p-0.5 rounded-full transition ${
+                          isSelected
+                            ? 'text-[#0b0d12]/70 hover:text-red-700'
+                            : 'text-[var(--mut)] hover:text-red-500'
+                        }`}
+                      >
+                        <X className="w-2.5 h-2.5" />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </form>
 
       {/* Filter Tabs */}
@@ -273,14 +634,163 @@ export function TasksBoard({
         ))}
       </div>
 
-      {/* Task Rows */}
+      {/* Task Rows or Kanban Board */}
       {loading ? (
         <p className="text-sm text-[var(--mut)] py-6 text-center">Loading your tasks…</p>
+      ) : viewMode === 'board' ? (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          {(
+            [
+              { status: 'todo', label: 'To Do', accent: 'text-[var(--ink)]' },
+              { status: 'doing', label: 'Doing', accent: 'text-[#0a63e8] dark:text-[#7cc6ff]' },
+              { status: 'done', label: 'Done', accent: 'text-emerald-600 dark:text-[#d6ff4d]' },
+            ] as Array<{ status: TaskStatus; label: string; accent: string }>
+          ).map((col) => {
+            const colTasks = filteredTasks.filter((t) => t.status === col.status);
+            return (
+              <div
+                key={col.status}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={() => {
+                  if (boardDragId) {
+                    if (onSetTaskStatus) onSetTaskStatus(boardDragId, col.status);
+                    else onUpdateTask(boardDragId, { status: col.status });
+                    setBoardDragId(null);
+                  }
+                }}
+                className="rounded-2xl bg-[var(--bg)] border border-[var(--line)] p-3 space-y-2.5 min-h-[220px]"
+              >
+                <div className="flex items-center justify-between px-1">
+                  <span className={`mono-label text-xs font-semibold ${col.accent}`}>
+                    {col.label}
+                  </span>
+                  <span className="mono-label text-[10px] px-2 py-0.5 rounded-full bg-[var(--gray)] text-[var(--mut)]">
+                    {colTasks.length}
+                  </span>
+                </div>
+
+                {colTasks.length === 0 ? (
+                  <p className="text-xs text-[var(--mut)] py-8 text-center rounded-xl border border-dashed border-[var(--line)]">
+                    Drop tasks here
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {colTasks.map((t) => {
+                      const yt = extractYouTubeLinks(`${t.title}\n${t.notes}`)[0];
+                      const subs = t.subtasks ?? [];
+                      const subsDone = subs.filter((s) => s.done).length;
+                      const rec = formatRecurrenceLabel(t.recurrence);
+                      return (
+                        <div
+                          key={t.id}
+                          draggable
+                          onDragStart={() => setBoardDragId(t.id)}
+                          onDragEnd={() => setBoardDragId(null)}
+                          className="rounded-xl border border-[var(--line)] bg-[var(--gray)] p-3 space-y-2 cursor-grab active:cursor-grabbing hover:border-[#2a93fb]/60 transition"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <p
+                              className={`text-xs font-medium leading-snug break-words flex-1 ${
+                                t.status === 'done' ? 'line-through opacity-60' : ''
+                              }`}
+                            >
+                              {t.title}
+                            </p>
+                            {yt && (
+                              <a
+                                href={yt.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="relative w-14 h-8 rounded-lg overflow-hidden border border-[var(--line)] shrink-0"
+                              >
+                                <img
+                                  src={yt.thumbnailUrl}
+                                  alt=""
+                                  className="w-full h-full object-cover"
+                                />
+                                <span className="absolute inset-0 bg-black/25 flex items-center justify-center">
+                                  <Play className="w-2.5 h-2.5 text-white fill-current" />
+                                </span>
+                              </a>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1 text-[10px]">
+                            <span className="mono-label px-1.5 py-0.5 rounded-full bg-[var(--bg)] border border-[var(--line)]">
+                              {t.priority}
+                            </span>
+                            {t.category && (
+                              <span className="mono-label px-1.5 py-0.5 rounded-full bg-[var(--bg)] text-[var(--mut)]">
+                                {t.category}
+                              </span>
+                            )}
+                            {t.due_date && (
+                              <span className="mono-label px-1.5 py-0.5 rounded-full bg-[var(--bg)] text-[var(--mut)]">
+                                {t.due_date === todayStr ? 'Today' : t.due_date}
+                              </span>
+                            )}
+                            {rec && (
+                              <span className="mono-label px-1.5 py-0.5 rounded-full bg-[#0a63e8]/15 text-[#0a63e8] dark:text-[#7cc6ff] inline-flex items-center gap-0.5">
+                                <Repeat className="w-2.5 h-2.5" />
+                                {rec}
+                              </span>
+                            )}
+                            {subs.length > 0 && (
+                              <span className="mono-label px-1.5 py-0.5 rounded-full bg-[var(--bg)] text-[var(--mut)] inline-flex items-center gap-0.5">
+                                <CheckSquare className="w-2.5 h-2.5" />
+                                {subsDone}/{subs.length}
+                              </span>
+                            )}
+                            {(t.labels ?? []).map((lbl) => (
+                              <span
+                                key={lbl}
+                                className="px-1.5 py-0.5 rounded-full bg-[#d6ff4d]/25 font-mono"
+                              >
+                                @{lbl}
+                              </span>
+                            ))}
+                          </div>
+
+                          <div className="flex items-center justify-between gap-1 pt-1 border-t border-[var(--line)]">
+                            <div className="flex gap-1">
+                              {(['todo', 'doing', 'done'] as TaskStatus[])
+                                .filter((s) => s !== t.status)
+                                .map((nextS) => (
+                                  <button
+                                    key={nextS}
+                                    type="button"
+                                    onClick={() => {
+                                      if (onSetTaskStatus) onSetTaskStatus(t.id, nextS);
+                                      else onUpdateTask(t.id, { status: nextS });
+                                    }}
+                                    className="px-2 py-0.5 rounded-full bg-[var(--bg)] border border-[var(--line)] hover:border-[#2a93fb] mono-label text-[9px]"
+                                  >
+                                    → {nextS}
+                                  </button>
+                                ))}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => onToggleComplete(t.id)}
+                              className="mono-label text-[9px] text-[#0a63e8] dark:text-[#7cc6ff] hover:underline"
+                            >
+                              {t.status === 'done' ? 'Reopen' : 'Complete'}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
       ) : (
         <div className="space-y-2">
           {filter !== 'done' && activeList.length === 0 && (
             <p className="text-sm text-[var(--mut)] py-6 text-center rounded-2xl border border-dashed border-[var(--line)]">
-              No active tasks match this view. Add your own above or import from Notion.
+              No active tasks match this view. Add your own above.
             </p>
           )}
 
@@ -303,6 +813,12 @@ export function TasksBoard({
                   }
                 }}
                 onDragEnd={() => setDraggedId(null)}
+                onSaveImportantPoints={onSaveImportantPoints}
+                onCreateFlashcard={onCreateFlashcard}
+                categories={allCategories}
+                onAddCategory={(name) => {
+                  addCategory(name);
+                }}
               />
             ))}
 
@@ -336,6 +852,12 @@ export function TasksBoard({
                       onDragStart={() => {}}
                       onDragOver={() => {}}
                       onDragEnd={() => {}}
+                      onSaveImportantPoints={onSaveImportantPoints}
+                      onCreateFlashcard={onCreateFlashcard}
+                      categories={allCategories}
+                      onAddCategory={(name) => {
+                        addCategory(name);
+                      }}
                     />
                   ))}
                 </div>
