@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Check, Edit3, Eye, PlusCircle, RefreshCw, Send, Sparkles, Trash2, X } from 'lucide-react';
+import type { buildBotContextSnapshot } from '../lib/botContext';
 import { buildDynamicBotPrompts, getPromptSlice } from '../lib/botPrompts';
 import type {
   BotProfile,
@@ -11,6 +12,7 @@ import type {
   SkillMastery,
   Task,
 } from '../types';
+import { BotContextWindow } from './BotContextWindow';
 import { MarkdownText } from './MarkdownText';
 
 interface CoachDrawerProps {
@@ -21,6 +23,7 @@ interface CoachDrawerProps {
   onModeChange: (m: CoachMode) => void;
   streaming: boolean;
   usedBackup: boolean;
+  fallbackReason?: string | null;
   activeProvider: string | null;
   usedToday: number;
   dailyLimit: number;
@@ -33,7 +36,7 @@ interface CoachDrawerProps {
   skills: SkillMastery[];
   decks: Deck[];
   includePrivateHabits: boolean;
-  botContextPreview: unknown;
+  botContextPreview: ReturnType<typeof buildBotContextSnapshot>;
   onOpenSettings: () => void;
   onSendMessage: (text: string) => Promise<void>;
   onNewChat: () => void;
@@ -245,6 +248,7 @@ export function CoachDrawer({
   onModeChange,
   streaming,
   usedBackup,
+  fallbackReason,
   activeProvider,
   usedToday,
   dailyLimit,
@@ -338,11 +342,19 @@ export function CoachDrawer({
             </div>
             <div className="flex flex-wrap items-center gap-2 mt-1">
               <span className="mono-label text-[10px] text-[var(--mut)]">
-                {usedToday}/{dailyLimit} msgs today
+                {usedToday}/{dailyLimit} msgs today · {botContextPreview.timeFlow.time24} IST
               </span>
               {usedBackup && (
-                <span className="mono-label text-[10px] px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                <span
+                  title={fallbackReason || undefined}
+                  className="mono-label text-[10px] px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                >
                   using backup model{activeProvider ? ` (${activeProvider})` : ''}
+                </span>
+              )}
+              {usedBackup && fallbackReason && (
+                <span className="text-[10px] text-[var(--mut)] line-clamp-1">
+                  Primary note: {fallbackReason}
                 </span>
               )}
             </div>
@@ -352,16 +364,17 @@ export function CoachDrawer({
             <button
               type="button"
               onClick={() => setShowContextPreview((v) => !v)}
-              title="What the bot sees"
-              aria-label="What the bot sees"
+              title="Open full bot context window"
+              aria-label="Open full bot context window"
               aria-expanded={showContextPreview}
-              className={`p-2 rounded-full transition ${
+              className={`px-2.5 py-1.5 rounded-full inline-flex items-center gap-1 mono-label text-[10px] transition ${
                 showContextPreview
                   ? 'bg-[#0b0d12] text-[#d6ff4d]'
-                  : 'hover:bg-[var(--gray)] text-[var(--mut)] hover:text-[var(--ink)]'
+                  : 'bg-[var(--gray)] border border-[var(--line)] text-[var(--mut)] hover:text-[var(--ink)]'
               }`}
             >
-              <Eye className="w-4 h-4" />
+              <Eye className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Context</span>
             </button>
             <button
               type="button"
@@ -411,25 +424,13 @@ export function CoachDrawer({
           ))}
         </div>
 
-        {showContextPreview && (
-          <div className="px-5 py-3 border-b border-[var(--line)] bg-[var(--gray)] space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="mono-label text-[10px] text-[var(--mut)]">
-                What {mode} mode sees (private habits excluded unless opted in)
-              </span>
-              <button
-                type="button"
-                onClick={onOpenSettings}
-                className="mono-label text-[10px] text-[#0a63e8] dark:text-[#7cc6ff] hover:underline"
-              >
-                Edit profile
-              </button>
-            </div>
-            <pre className="text-[11px] font-mono overflow-x-auto max-h-44 p-2.5 rounded-xl bg-[#0b0d12] text-white/90">
-              {JSON.stringify(botContextPreview, null, 2)}
-            </pre>
-          </div>
-        )}
+        <BotContextWindow
+          open={showContextPreview}
+          onClose={() => setShowContextPreview(false)}
+          contextSnapshot={botContextPreview}
+          activeSessionMessagesCount={messages.length}
+          onOpenSettings={onOpenSettings}
+        />
 
         {/* Messages */}
         <div className="flex-1 overflow-y-auto p-5 space-y-4">

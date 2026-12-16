@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { buildBotContextSnapshot } from './botContext';
+import {
+  buildBotContextSnapshot,
+  buildConversationMemoryDigest,
+  buildTimeFlowContext,
+} from './botContext';
 import { buildDynamicBotPrompts } from './botPrompts';
 import { DEFAULT_BOT_PROFILE, normalizeBotProfile } from './xpConfig';
-import type { Habit, SkillMastery } from '../types';
+import type { CoachMessage, Habit, SkillMastery } from '../types';
 
 describe('bot context and dynamic prompts', () => {
   const habits: Habit[] = [
@@ -163,5 +167,55 @@ describe('bot context and dynamic prompts', () => {
     expect(interviewPrompts.some((p) => p.includes('Junior AWS learner'))).toBe(true);
     expect(interviewPrompts.some((p) => p.includes('Terraform'))).toBe(true);
     expect(interviewPrompts.some((p) => p.includes('VPC Networking'))).toBe(true);
+  });
+
+  it('computes natural time-flow phases in Asia/Kolkata accurately', () => {
+    expect(buildTimeFlowContext(new Date('2026-12-16T04:00:00.000Z')).phase).toBe('morning');
+    expect(buildTimeFlowContext(new Date('2026-12-16T14:30:00.000Z')).phase).toBe('evening_shift');
+    const windDown = buildTimeFlowContext(new Date('2026-12-16T17:50:00.000Z'));
+    expect(windDown.phase).toBe('post_shift_wind_down');
+    expect(windDown.minutesToMidnight).toBe(40);
+    expect(buildTimeFlowContext(new Date('2026-12-16T19:15:00.000Z')).phase).toBe(
+      'late_night_sleep_window',
+    );
+  });
+
+  it('builds cross-session conversation memory digest excluding the active session', () => {
+    const msgs: CoachMessage[] = [
+      {
+        id: '1',
+        session_id: 'old-session',
+        role: 'user',
+        mode: 'coach',
+        content: 'How do I fix Docker Compose DNS?',
+        proposed_actions: [],
+        created_at: '2026-12-14T10:00:00.000Z',
+      },
+      {
+        id: '2',
+        session_id: 'old-session',
+        role: 'assistant',
+        mode: 'coach',
+        content: 'Put both services on the same user-defined bridge network.',
+        proposed_actions: [],
+        created_at: '2026-12-14T10:01:00.000Z',
+      },
+      {
+        id: '3',
+        session_id: 'current-session',
+        role: 'user',
+        mode: 'mentor',
+        content: 'Review my Terraform repo',
+        proposed_actions: [],
+        created_at: '2026-12-16T11:00:00.000Z',
+      },
+    ];
+
+    const digest = buildConversationMemoryDigest(msgs, 'current-session');
+    expect(digest.activeSessionMessagesCount).toBe(1);
+    expect(digest.totalStoredMessages).toBe(3);
+    expect(digest.priorSessions).toHaveLength(1);
+    expect(digest.priorSessions[0].userAsked).toContain('Docker Compose DNS');
+    expect(digest.priorSessions[0].coachNote).toContain('bridge network');
   });
 });

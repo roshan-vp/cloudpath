@@ -41,25 +41,26 @@ export const DEFAULT_XP_CONFIG: XpConfig = {
 
 export const DEFAULT_BOT_PROFILE: BotProfile = {
   currentStage:
-    'Beginner-to-intermediate Cloud/DevOps learner building daily Linux, Git, and AWS fundamentals toward a junior cloud role.',
+    'BCA student working a 6–11 pm shift, building practical Linux, Networking, Git, Docker, and AWS skills toward a first Cloud/DevOps role.',
   learningSources:
-    'Official AWS docs, hands-on Linux/Docker labs, spaced-repetition flashcards, and practical mini-projects.',
+    'Official AWS/Linux docs, terminal practice labs, spaced-repetition flashcards, YouTube breakdowns turned into solo hands-on builds.',
   learningMethod:
-    'Hands-on labs first (25-50 min blocks), active recall after sessions, error logging when stuck, and 10-min minimums on low-energy days.',
+    'Daytime labs (25–50 min) before the 6 pm shift, Built-Without-Tutorial debugging, Error Log notes, and a strict 10-min minimum on exhausting days.',
   coreWhy:
-    'Earn career freedom, financial stability, and the ability to work on meaningful remote/global engineering teams.',
+    'Build real engineering self-reliance, steady income, and clean daily routines without burning out or escaping into screens late at night.',
   activeProjects:
-    'Building Cloudpath labs, Linux shell scripting exercises, and static/3-tier AWS deployments.',
+    'Cloudpath labs, Linux networking/routing practice, Docker setups built from scratch, and first AWS VPC/S3/IAM deployments.',
   goals:
-    'Land a first Cloud/DevOps role through consistent hands-on labs, Linux/AWS practice, and shipped proof-of-work projects.',
+    'Land an entry-level Cloud or DevOps job by turning every topic into working terminal setups, error fixes, and real GitHub repos.',
   flaws:
-    'Over-watching tutorials instead of doing hands-on labs, losing momentum after tiring days, and getting pulled into distractions.',
+    'Tutorial dependence when feeling stuck, irregular sleep past 12:00 am, late-night phone scrolling after work, and dropping momentum after a slip.',
   motivation:
-    'Building real skills every day so my future self has career freedom, stability, and remote/global opportunities.',
+    'Showing up consistently even after long shifts—letting real shipped labs replace passive video watching.',
   whatToDo:
-    'Complete one focused hands-on block, review due flashcards, and ship one small visible step today.',
-  philosophy: 'Never miss twice. Ten minutes still counts. Progress over perfection.',
-  identityStatement: 'I’m becoming a cloud engineer.',
+    'Knock out one hands-on task before 6 pm (or one 10-min setup step), protect phone-outside-bedroom wind-down, and sleep 12:00 am–7:30 am.',
+  philosophy:
+    'Ten minutes still counts. Never miss twice. Build without tutorials where it feels uncomfortable—that is where skill grows.',
+  identityStatement: 'BCA → Cloud/DevOps engineer.',
 };
 
 export const DEFAULT_CHECKLIST_ITEMS: string[] = [

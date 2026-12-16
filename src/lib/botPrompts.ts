@@ -1,3 +1,4 @@
+import { buildTimeFlowContext } from './botContext';
 import type { BotProfile, CoachMode, Deck, Habit, SkillMastery, Task } from '../types';
 
 export interface DynamicPromptInput {
@@ -43,9 +44,24 @@ export function buildDynamicBotPrompts(input: DynamicPromptInput): string[] {
     skills.find((s) => s.level === 'seen') ?? skills.find((s) => s.level === 'practiced');
   const sampleDeck = decks[0];
 
+  const timeFlow = buildTimeFlowContext();
+
   const pool: string[] = [];
 
   if (mode === 'coach') {
+    if (timeFlow.phase === 'post_shift_wind_down' || timeFlow.phase === 'late_night_sleep_window') {
+      pool.push(
+        `It is ${timeFlow.time24} IST (${timeFlow.phaseLabel}) — give me one 5-min wrap-up and tomorrow's first sticky-note action.`,
+      );
+    } else if (timeFlow.phase === 'evening_shift') {
+      pool.push(
+        `I am in my 6-11 pm shift window (${timeFlow.time24} IST) — give me a 10-min post-shift micro-step.`,
+      );
+    } else if (timeFlow.phase === 'morning') {
+      pool.push(
+        `Good morning (${timeFlow.time24} IST) — pick my single highest-leverage hands-on step before noon.`,
+      );
+    }
     if (badDayActive) {
       pool.push(
         `Low-energy mode is on—apply "${clip(profile.philosophy, 65)}" to pick one 10-minute step.`,

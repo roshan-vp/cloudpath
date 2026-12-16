@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
-import { buildSanitizedHabitsForBot } from '../lib/botContext';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { buildConversationMemoryDigest, buildSanitizedHabitsForBot, buildTimeFlowContext } from '../lib/botContext';
+import { getKolkataDateStr } from '../lib/recovery';
 import { getEdgeFunctionErrorMessage, supabase } from '../lib/supabase';
-import { formatLocalDate } from '../lib/dates';
 import type { HabitStreakStats } from '../lib/xp';
 import type {
   BotProfile,
@@ -39,14 +39,16 @@ export function useCoach(
   const [mode, setMode] = useState<CoachMode>('coach');
   const [streaming, setStreaming] = useState(false);
   const [usedBackup, setUsedBackup] = useState(false);
+  const [fallbackReason, setFallbackReason] = useState<string | null>(null);
   const [activeProvider, setActiveProvider] = useState<string | null>(null);
   const [usedToday, setUsedToday] = useState(0);
   const [dailyLimit, setDailyLimit] = useState(40);
   const [briefing, setBriefing] = useState<DailyBriefing | null>(null);
   const [briefingLoading, setBriefingLoading] = useState(false);
   const [briefingError, setBriefingError] = useState<string | null>(null);
+  const autoBriefAttemptedDateRef = useRef<string | null>(null);
 
-  const todayStr = formatLocalDate();
+  const todayStr = getKolkataDateStr();
 
   const loadCoachState = useCallback(async () => {
     if (!userId) return;
@@ -55,7 +57,7 @@ export function useCoach(
         .from('coach_messages')
         .select('*')
         .order('created_at', { ascending: true })
-        .limit(80),
+        .limit(160),
       supabase.from('ai_usage').select('count').eq('date', todayStr),
       supabase.from('daily_briefings').select('*').eq('date', todayStr).maybeSingle(),
     ]);
@@ -74,20 +76,20 @@ export function useCoach(
     }
   }, [userId, todayStr]);
 
-  useEffect(() => {
-    loadCoachState();
-  }, [loadCoachState]);
-
   const buildSanitizedContext = useCallback(() => {
     const visibleHabits = buildSanitizedHabitsForBot(
       contextPayload.habits ?? [],
       contextPayload.habitStreaks ?? {},
       Boolean(contextPayload.includePrivateHabits),
     );
+    const timeFlow = buildTimeFlowContext();
+    const memory = buildConversationMemoryDigest(messages, sessionId);
     return {
       botProfile: contextPayload.botProfile,
       habits: visibleHabits,
       checklistTotalCount: contextPayload.checklistTotalCount ?? 5,
+      timeFlow,
+      priorSessionsMemory: memory.priorSessions,
     };
   }, [
     contextPayload.botProfile,
@@ -95,31 +97,73 @@ export function useCoach(
     contextPayload.habitStreaks,
     contextPayload.includePrivateHabits,
     contextPayload.checklistTotalCount,
+    messages,
+    sessionId,
   ]);
 
-  const fetchOrGenerateBriefing = useCallback(async () => {
-    if (!userId) return;
-    setBriefingLoading(true);
-    setBriefingError(null);
-    try {
-      const { data, error } = await supabase.functions.invoke('coach', {
-        body: { mode: 'briefing', ...buildSanitizedContext() },
-      });
-      if (error) {
-        throw new Error(
-          await getEdgeFunctionErrorMessage(error, 'Unable to generate daily briefing.'),
-        );
+  const fetchOrGenerateBriefing = useCallback(
+    async (forceRefresh = false) => {
+      if (!userId) return;
+      setBriefingLoading(true);
+      setBriefingError(null);
+      try {
+        const { data, error } = await supabase.functions.invoke('coach', {
+          body: { mode: 'briefing', force: forceRefresh, ...buildSanitizedContext() },
+        });
+        if (error) {
+          throw new Error(
+            await getEdgeFunctionErrorMessage(error, 'Unable to generate daily briefing.'),
+          );
+        }
+        const parsed = typeof data === 'string' ? JSON.parse(data) : data;
+        if (parsed?.error) throw new Error(parsed.error);
+        if (parsed?.briefing) {
+          setBriefing(parsed.briefing as DailyBriefing);
+          setFallbackReason(
+            typeof parsed.fallbackReason === 'string' ? parsed.fallbackReason : null,
+          );
+        } else {
+          throw new Error('Daily briefing returned empty content. Check Edge Function deployment.');
+        }
+      } catch (err) {
+        setBriefingError(err instanceof Error ? err.message : 'Unable to generate daily briefing.');
+      } finally {
+        setBriefingLoading(false);
       }
-      if (data?.error) throw new Error(data.error);
-      if (data?.briefing) {
-        setBriefing(data.briefing as DailyBriefing);
+    },
+    [userId, buildSanitizedContext],
+  );
+
+  const fetchBriefingRef = useRef(fetchOrGenerateBriefing);
+  fetchBriefingRef.current = fetchOrGenerateBriefing;
+
+  useEffect(() => {
+    void loadCoachState();
+  }, [loadCoachState]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function ensureTodayBriefing() {
+      if (!userId || autoBriefAttemptedDateRef.current === todayStr) return;
+      const { data: existing } = await supabase
+        .from('daily_briefings')
+        .select('*')
+        .eq('date', todayStr)
+        .maybeSingle();
+      if (cancelled) return;
+      if (existing && (existing as DailyBriefing).content !== 'Show up for 10 minutes today. Never miss twice.') {
+        setBriefing(existing as DailyBriefing);
+        autoBriefAttemptedDateRef.current = todayStr;
+      } else {
+        autoBriefAttemptedDateRef.current = todayStr;
+        await fetchBriefingRef.current(Boolean(existing));
       }
-    } catch (err) {
-      setBriefingError(err instanceof Error ? err.message : 'Unable to generate daily briefing.');
-    } finally {
-      setBriefingLoading(false);
     }
-  }, [userId, buildSanitizedContext]);
+    void ensureTodayBriefing();
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, todayStr]);
 
   const sendMessage = useCallback(
     async (text: string) => {
@@ -149,7 +193,7 @@ export function useCoach(
 
       const historyPayload = messages
         .filter((m) => m.session_id === sessionId)
-        .slice(-8)
+        .slice(-24)
         .map((m) => ({ role: m.role, content: m.content }));
 
       setMessages((prev) => [...prev, userMsg, assistantPlaceholder]);
@@ -215,6 +259,7 @@ export function useCoach(
               if (evt.type === 'meta') {
                 setUsedBackup(Boolean(evt.usedBackup));
                 setActiveProvider(evt.provider ?? null);
+                setFallbackReason(typeof evt.fallbackReason === 'string' ? evt.fallbackReason : null);
                 if (typeof evt.usedToday === 'number') setUsedToday(evt.usedToday);
                 if (typeof evt.dailyCap === 'number') setDailyLimit(evt.dailyCap);
                 if (typeof evt.dailyLimit === 'number') setDailyLimit(evt.dailyLimit);
@@ -296,12 +341,15 @@ export function useCoach(
   const sessionMessages = messages.filter((m) => m.session_id === sessionId);
 
   return {
+    sessionId,
     messages: sessionMessages,
+    allMessages: messages,
     allMessagesCount: messages.length,
     mode,
     setMode,
     streaming,
     usedBackup,
+    fallbackReason,
     activeProvider,
     usedToday,
     dailyLimit,

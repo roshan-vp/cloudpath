@@ -85,6 +85,8 @@ export default function App() {
         weeklyReview: tracker.weeklyReview,
         milestones: tracker.milestones,
         deadlines: tracker.deadlines,
+        coachMessages: coach.allMessages,
+        activeSessionId: coach.sessionId,
       }),
     [
       userSettings.botProfile,
@@ -108,6 +110,8 @@ export default function App() {
       learning.dueCards,
       learning.learningLogs,
       learning.errorLogs,
+      coach.allMessages,
+      coach.sessionId,
     ],
   );
 
@@ -370,6 +374,7 @@ export default function App() {
                 briefing={coach.briefing}
                 loading={coach.briefingLoading}
                 error={coach.briefingError}
+                fallbackReason={coach.fallbackReason}
                 onGenerate={coach.fetchOrGenerateBriefing}
               />
 
@@ -609,6 +614,7 @@ export default function App() {
         onModeChange={coach.setMode}
         streaming={coach.streaming}
         usedBackup={coach.usedBackup}
+        fallbackReason={coach.fallbackReason}
         activeProvider={coach.activeProvider}
         usedToday={coach.usedToday}
         dailyLimit={coach.dailyLimit}
