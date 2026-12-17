@@ -9,7 +9,7 @@ A private, single-user cloud-career habit, task, learning-science, and AI coach 
 - **Habit, Focus & Sleep Tracker**: Streak counter (`current`, `best`, `total`, 7-day dots), **Bad-day 10-min mode**, daily checklist, combined **Focus Timer & Stopwatch** tabs, build & avoid habits, sleep/wake logging, Sunday Weekly Review, 16-week heatmap, and 4-quarter Roadmap.
 - **Learning Lab**: SM-2 spaced repetition flashcards with pre-reveal confidence & calibration chart, Active Recall log, "Built without tutorial" solo builds log, searchable Error Log, weekly `"Teach it out loud"` recordings (`teach-audio`), and Skill Mastery matrix.
 - **Private Recovery Tab**: RLS-isolated daily check-ins, 10-minute Urge timer, fast non-shaming slip reset log, offline 30-day readings (`content/recovery/day-01.md`–`day-30.md`), and pattern insights.
-- **Cloudpath Coach (Free-tier AI)**: Streaming `coach` Edge Function with failover across Google Gemini (`gemini-2.5-flash` / `gemini-2.5-flash-lite`) and Groq (`openai/gpt-oss-120b`), 40 msgs/day cap (`ai_usage`), daily cached briefing, Coach / Mentor / Interview modes, and `Approve / Edit / Reject` confirm cards.
+- **Cloudpath Coach (Free-tier AI)**: Streaming `coach` Edge Function with failover across Google Gemini (`gemini-3.5-flash-lite` / `gemini-3.6-flash`), Groq (`openai/gpt-oss-120b` / `openai/gpt-oss-20b`), and OpenRouter (`openrouter/free`), 40 msgs/day cap (`ai_usage`), daily cached briefing, Coach / Mentor / Interview modes, and `Approve / Edit / Reject` confirm cards.
 
 ---
 
