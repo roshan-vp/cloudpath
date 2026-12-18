@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
 import {
   BookmarkPlus,
+  CalendarClock,
   CheckSquare,
   ChevronDown,
   ChevronUp,
@@ -17,7 +18,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { formatStudyDuration } from '../lib/dates';
+import { formatCountdown, formatStudyDuration } from '../lib/dates';
 import {
   DEFAULT_TASK_CATEGORIES,
   mergeTaskCategories,
@@ -29,7 +30,7 @@ import {
   extractYouTubeToLearningLab,
   type YouTubeExtractionResult,
 } from '../lib/youtubeExtract';
-import type { Subtask, Task, TaskPriority } from '../types';
+import type { Deadline, Subtask, Task, TaskPriority } from '../types';
 
 interface Props {
   task: Task;
@@ -50,6 +51,9 @@ interface Props {
   }) => Promise<unknown>;
   categories?: string[];
   onAddCategory?: (name: string) => void;
+  linkedDeadline?: Deadline | null;
+  onCreateDeadlineForTask?: (task: Task) => Promise<void>;
+  onDeleteDeadline?: (deadlineId: string) => Promise<void>;
 }
 
 const PRIORITY_STYLE: Record<TaskPriority, string> = {
@@ -86,6 +90,9 @@ export function TaskRow({
   onCreateFlashcard,
   categories,
   onAddCategory,
+  linkedDeadline = null,
+  onCreateDeadlineForTask,
+  onDeleteDeadline,
 }: Props) {
   const [editingTitle, setEditingTitle] = useState(false);
   const [draftTitle, setDraftTitle] = useState(task.title);
@@ -120,6 +127,19 @@ export function TaskRow({
 
   const isDone = task.status === 'done';
   const isOverdue = Boolean(!isDone && task.due_date && task.due_date < todayStr);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    if (!linkedDeadline || isDone) return;
+    setNowMs(Date.now());
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [linkedDeadline, isDone]);
+
+  const linkedCountdown = useMemo(
+    () => (linkedDeadline && !isDone ? formatCountdown(linkedDeadline.target_at, nowMs) : null),
+    [linkedDeadline, isDone, nowMs],
+  );
 
   useEffect(() => {
     try {
@@ -341,6 +361,22 @@ export function TaskRow({
               </span>
             )}
 
+            {linkedDeadline && linkedCountdown && (
+              <span
+                title={`Linked countdown: ${linkedDeadline.title}`}
+                className={`mono-label text-[10px] px-2 py-0.5 rounded-full border inline-flex items-center gap-1 whitespace-nowrap font-mono tabular-nums ${
+                  linkedCountdown.expired
+                    ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/35'
+                    : 'bg-[#0b0d12] text-[#d6ff4d] border-[#0b0d12] dark:border-[#d6ff4d]/35'
+                }`}
+              >
+                <CalendarClock className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
+                {linkedCountdown.expired
+                  ? 'Deadline reached'
+                  : `${linkedCountdown.days > 0 ? `${linkedCountdown.days}d ` : ''}${linkedCountdown.hms}`}
+              </span>
+            )}
+
             {recurrenceLabel && (
               <span className="mono-label text-[10px] px-2 py-0.5 rounded-full bg-[#0a63e8]/10 text-[#0a63e8] dark:text-[#7cc6ff] border border-[#2a93fb]/30 inline-flex items-center gap-1 whitespace-nowrap">
                 <Repeat className="w-2.5 h-2.5" aria-hidden="true" />
@@ -468,6 +504,29 @@ export function TaskRow({
               <Pin className="w-3.5 h-3.5" />
             </button>
           )}
+
+          {!isDone && (linkedDeadline && onDeleteDeadline ? (
+            <button
+              type="button"
+              onClick={() => void onDeleteDeadline(linkedDeadline.id)}
+              aria-label={`Remove live deadline for "${task.title}"`}
+              aria-pressed={true}
+              title="Remove linked live deadline"
+              className="p-1.5 rounded-full bg-[#0b0d12] text-[#d6ff4d] dark:border dark:border-[#d6ff4d]/40 transition"
+            >
+              <CalendarClock className="w-3.5 h-3.5" />
+            </button>
+          ) : onCreateDeadlineForTask ? (
+            <button
+              type="button"
+              onClick={() => void onCreateDeadlineForTask(task)}
+              aria-label={`Set live deadline countdown for "${task.title}"`}
+              title="Link to live hero countdown"
+              className="row-actions p-1.5 rounded-full text-[var(--mut)] hover:text-[#0a63e8] dark:hover:text-[#7cc6ff] hover:bg-[var(--gray)] transition"
+            >
+              <CalendarClock className="w-3.5 h-3.5" />
+            </button>
+          ) : null)}
 
           {onSaveImportantPoints && (
             <button

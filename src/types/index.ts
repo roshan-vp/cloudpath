@@ -70,6 +70,7 @@ export interface Deadline {
   title: string;
   target_at: string;
   category: string;
+  whatsapp_notified_stages?: string[];
 }
 
 export type CoachMode = 'coach' | 'mentor' | 'interview';
@@ -304,6 +305,9 @@ export interface UserSettings {
   daily_checklist_items: string[];
   include_private_in_exports: boolean;
   streak_shields_used: string[];
+  whatsapp_alerts_enabled: boolean;
+  whatsapp_phone: string;
+  whatsapp_apikey: string;
   updated_at?: string;
 }
 

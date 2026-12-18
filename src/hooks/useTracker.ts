@@ -311,10 +311,10 @@ export function useTracker(
   );
 
   const addDeadline = useCallback(
-    async (title: string, targetAtIso: string, category = 'Exam') => {
-      if (!userId) return false;
+    async (title: string, targetAtIso: string, category = 'Exam'): Promise<Deadline | null> => {
+      if (!userId) return null;
       const cleanTitle = title.trim().slice(0, 80);
-      if (!cleanTitle || !targetAtIso) return false;
+      if (!cleanTitle || !targetAtIso) return null;
 
       const { data, error } = await supabase
         .from('deadlines')
@@ -324,15 +324,16 @@ export function useTracker(
 
       if (error) {
         showToast({ message: `Could not save deadline: ${error.message}`, variant: 'error' });
-        return false;
+        return null;
       }
+      const created = data as Deadline;
       setDeadlines((prev) =>
-        [...prev, data as Deadline].sort(
+        [...prev, created].sort(
           (a, b) => new Date(a.target_at).getTime() - new Date(b.target_at).getTime(),
         ),
       );
       showToast({ message: `Deadline "${cleanTitle}" added`, variant: 'success' });
-      return true;
+      return created;
     },
     [userId, showToast],
   );

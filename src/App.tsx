@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ChecklistCard } from './components/ChecklistCard';
 import { CoachDrawer } from './components/CoachDrawer';
 import { DailyBriefingCard } from './components/DailyBriefingCard';
@@ -29,9 +29,24 @@ import { useTracker } from './hooks/useTracker';
 import { useUserSettings } from './hooks/useUserSettings';
 import { buildBotContextSnapshot } from './lib/botContext';
 import { addDaysStr, formatLocalDate } from './lib/dates';
+import {
+  buildTaskDeadlineDefault,
+  linkDeadlineToTask,
+  loadDeadlineTaskLinks,
+  pruneDeadlineTaskLinks,
+  saveDeadlineTaskLinks,
+  unlinkDeadline,
+  type DeadlineTaskLinks,
+} from './lib/deadlineLinks';
+import {
+  loadExecutionState,
+  saveExecutionState,
+  type EffortBucket,
+  type ExecutionPlanState,
+} from './lib/executionPlan';
 import type { ConfidenceLevel, ReviewRating } from './lib/sm2';
 import { exportBackupJson, exportTasksCsv } from './lib/exportData';
-import type { CoachMode, Flashcard, ProposedAction } from './types';
+import type { CoachMode, Flashcard, ProposedAction, Task } from './types';
 
 export default function App() {
   const { user, loading: authLoading, submitting, authError, signIn, signOut } = useAuth();
@@ -43,7 +58,22 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [recallPromptTask, setRecallPromptTask] = useState<string | null>(null);
   const [quickRecallText, setQuickRecallText] = useState('');
+  const [sessionOutputType, setSessionOutputType] = useState('Built / improved feature');
+  const [attemptedBeforeTutorial, setAttemptedBeforeTutorial] = useState(true);
   const [focusTrigger, setFocusTrigger] = useState<ExternalFocusTrigger | null>(null);
+  const [executionState, setExecutionState] = useState<ExecutionPlanState>(() =>
+    loadExecutionState(),
+  );
+  const [deadlineTaskLinks, setDeadlineTaskLinks] = useState<DeadlineTaskLinks>(() =>
+    loadDeadlineTaskLinks(),
+  );
+
+  const updateExecutionState = useCallback(
+    (updater: (prev: ExecutionPlanState) => ExecutionPlanState) => {
+      setExecutionState((prev) => saveExecutionState(updater(prev)));
+    },
+    [],
+  );
 
   const userId = user?.id;
   const userSettings = useUserSettings(userId, showToast);
@@ -180,9 +210,19 @@ export default function App() {
       durationSeconds: number;
       source: 'pomodoro' | 'stopwatch';
       taskId?: string | null;
+      effortBucket?: EffortBucket;
     }) => {
       const saved = await tracker.addFocusSession(params);
       if (saved) {
+        if (params.effortBucket) {
+          updateExecutionState((prev) => ({
+            ...prev,
+            sessionBuckets: {
+              ...prev.sessionBuckets,
+              [saved.id]: params.effortBucket!,
+            },
+          }));
+        }
         const mins = Math.round(
           saved.duration_seconds > 0 ? saved.duration_seconds / 60 : saved.minutes,
         );
@@ -195,7 +235,7 @@ export default function App() {
       }
       return saved;
     },
-    [tracker, gamification],
+    [tracker, gamification, updateExecutionState],
   );
 
   const handleToggleTaskComplete = useCallback(
@@ -290,6 +330,54 @@ export default function App() {
     [tracker, gamification],
   );
 
+  useEffect(() => {
+    saveDeadlineTaskLinks(deadlineTaskLinks);
+  }, [deadlineTaskLinks]);
+
+  useEffect(() => {
+    if (tracker.loading || tasksApi.loading) return;
+    const validDeadlines = new Set(tracker.deadlines.map((d) => d.id));
+    const validTasks = new Set(tasksApi.tasks.map((t) => t.id));
+    setDeadlineTaskLinks((prev) => pruneDeadlineTaskLinks(prev, validDeadlines, validTasks));
+  }, [tracker.loading, tasksApi.loading, tracker.deadlines, tasksApi.tasks]);
+
+  const handleLinkDeadlineToTask = useCallback((deadlineId: string, taskId: string) => {
+    setDeadlineTaskLinks((prev) => linkDeadlineToTask(prev, deadlineId, taskId));
+  }, []);
+
+  const handleUnlinkDeadline = useCallback((deadlineId: string) => {
+    setDeadlineTaskLinks((prev) => unlinkDeadline(prev, deadlineId));
+  }, []);
+
+  const handleDeleteDeadline = useCallback(
+    async (deadlineId: string) => {
+      await tracker.deleteDeadline(deadlineId);
+      setDeadlineTaskLinks((prev) => unlinkDeadline(prev, deadlineId));
+    },
+    [tracker],
+  );
+
+  const handleSyncTaskDueDate = useCallback(
+    async (taskId: string, dueDate: string) => {
+      if (!dueDate) return;
+      await tasksApi.updateTask(taskId, { due_date: dueDate });
+    },
+    [tasksApi],
+  );
+
+  const handleCreateDeadlineForTask = useCallback(
+    async (task: Task) => {
+      const defaults = buildTaskDeadlineDefault(task, tasksApi.todayStr);
+      const created = await tracker.addDeadline(defaults.title, defaults.targetIso, defaults.category);
+      if (!created) return;
+      setDeadlineTaskLinks((prev) => linkDeadlineToTask(prev, created.id, task.id));
+      if (!task.due_date) {
+        await tasksApi.updateTask(task.id, { due_date: defaults.dueDate });
+      }
+    },
+    [tracker, tasksApi],
+  );
+
   const handleApproveCoachAction = useCallback(
     async (messageId: string, action: ProposedAction) => {
       if (action.type === 'create_task') {
@@ -349,9 +437,17 @@ export default function App() {
           onOpenSettings={() => setSettingsOpen(true)}
           onSignOut={signOut}
           deadlines={tracker.deadlines}
+          tasks={tasksApi.tasks}
+          todayStr={tasksApi.todayStr}
+          deadlineTaskLinks={deadlineTaskLinks}
           onAddDeadline={tracker.addDeadline}
-          onDeleteDeadline={tracker.deleteDeadline}
+          onDeleteDeadline={handleDeleteDeadline}
+          onLinkDeadlineToTask={handleLinkDeadlineToTask}
+          onUnlinkDeadline={handleUnlinkDeadline}
+          onSyncTaskDueDate={handleSyncTaskDueDate}
+          onCreateTaskFromDeadline={tasksApi.createTask}
           skills={learning.skills}
+          direction={executionState.direction}
         />
 
         <main className="mt-4 space-y-8">
@@ -457,6 +553,10 @@ export default function App() {
                 onReorderTasks={tasksApi.reorderTasks}
                 onSaveImportantPoints={learning.addLearningLog}
                 onCreateFlashcard={learning.createCard}
+                deadlines={tracker.deadlines}
+                deadlineTaskLinks={deadlineTaskLinks}
+                onCreateDeadlineForTask={handleCreateDeadlineForTask}
+                onDeleteDeadline={handleDeleteDeadline}
               />
             </section>
           )}
@@ -469,7 +569,6 @@ export default function App() {
               calibration={learning.calibration}
               learningLogs={learning.learningLogs}
               errorLogs={learning.errorLogs}
-              teachSessions={learning.teachSessions}
               skills={learning.skills}
               onCreateDeck={learning.createDeck}
               onCreateCard={learning.createCard}
@@ -478,8 +577,6 @@ export default function App() {
               onAddLearningLog={learning.addLearningLog}
               onAddErrorLog={handleAddErrorLog}
               onMarkErrorReviewed={learning.markErrorReviewed}
-              onSaveTeachSession={learning.saveTeachSession}
-              onGetSignedAudioUrl={learning.getTeachAudioSignedUrl}
               onSetSkillLevel={learning.setSkillLevel}
             />
           )}
@@ -489,6 +586,9 @@ export default function App() {
               weeklyReview={tracker.weeklyReview}
               weekStartStr={tracker.weekStartStr}
               studyTotals={tracker.studyTotals}
+              focusSessions={tracker.focusSessions}
+              executionState={executionState}
+              onUpdateExecutionState={updateExecutionState}
               onSaveWeeklyReview={handleSaveWeeklyReview}
               levelProgress={gamification.levelProgress}
               xpSummary={gamification.xpSummary}
@@ -502,6 +602,8 @@ export default function App() {
             <RoadmapSection
               milestones={tracker.milestones}
               onToggleMilestone={handleToggleMilestone}
+              executionState={executionState}
+              onUpdateExecutionState={updateExecutionState}
             />
           )}
 
@@ -555,26 +657,62 @@ export default function App() {
         </footer>
       </div>
 
-      {/* End-of-session Active Recall Prompt Modal */}
+      {/* Session Output Rule + Active Recall Prompt Modal */}
       {recallPromptTask !== null && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
           <div
             role="dialog"
-            aria-label="Active recall check"
-            className="w-full max-w-md rounded-[24px] bg-[var(--bg)] border border-[var(--line)] p-6 shadow-2xl space-y-3"
+            aria-label="Session output log"
+            className="w-full max-w-md rounded-[24px] bg-[var(--bg)] border border-[var(--line)] p-6 shadow-2xl space-y-3 origin-top cp-menu-in"
           >
-            <span className="mono-label text-[#0a63e8]">End-of-Session Active Recall</span>
-            <h3 className="font-semibold text-lg">Write what you remember</h3>
+            <span className="mono-label text-[#0a63e8]">
+              Session Rule · Output Beats Input
+            </span>
+            <h3 className="font-semibold text-lg">What did you produce?</h3>
             <p className="text-xs text-[var(--mut)]">
-              Topic: <b>{recallPromptTask}</b>. Don’t look at your notes—write 2–4 lines from
-              memory.
+              Topic: <b>{recallPromptTask}</b>. Never finish a session without leaving concrete
+              work or an independent takeaway.
             </p>
+
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                'Built / improved feature',
+                'Wrote script / config',
+                'Committed to GitHub',
+                'Debugged real issue',
+                'Recall note',
+              ].map((kind) => (
+                <button
+                  key={kind}
+                  type="button"
+                  onClick={() => setSessionOutputType(kind)}
+                  className={`px-2.5 py-1 rounded-full border mono-label text-[10px] transition ${
+                    sessionOutputType === kind
+                      ? 'bg-[#0b0d12] text-[#d6ff4d] border-[#0b0d12]'
+                      : 'border-[var(--line)] text-[var(--mut)] hover:text-[var(--ink)]'
+                  }`}
+                >
+                  {kind}
+                </button>
+              ))}
+            </div>
+
+            <label className="flex items-center gap-2 text-xs text-[var(--ink)] cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={attemptedBeforeTutorial}
+                onChange={(e) => setAttemptedBeforeTutorial(e.target.checked)}
+                className="cp-check"
+              />
+              <span>Attempted this myself before looking at a tutorial</span>
+            </label>
+
             <textarea
-              rows={4}
+              rows={3}
               autoFocus
               value={quickRecallText}
               onChange={(e) => setQuickRecallText(e.target.value)}
-              placeholder="What key commands, concepts, or fixes stick in your head?"
+              placeholder="What changed, broke, or got shipped? (commands, commit, or takeaway)…"
               className="w-full px-3.5 py-2.5 rounded-2xl border border-[var(--line)] bg-[var(--gray)] text-sm"
             />
             <div className="flex gap-2 justify-end">
@@ -591,15 +729,17 @@ export default function App() {
               <button
                 type="button"
                 onClick={async () => {
-                  if (quickRecallText.trim()) {
-                    await learning.addLearningLog(recallPromptTask, quickRecallText);
+                  const text = quickRecallText.trim();
+                  if (text) {
+                    const prefix = `[${sessionOutputType}${attemptedBeforeTutorial ? ' · solo-first' : ''}] `;
+                    await learning.addLearningLog(recallPromptTask, `${prefix}${text}`);
                   }
                   setRecallPromptTask(null);
                   setQuickRecallText('');
                 }}
                 className="px-4 py-2 rounded-full bg-[#d6ff4d] text-[#0b0d12] mono-label text-xs font-semibold"
               >
-                Save recall
+                Save output
               </button>
             </div>
           </div>

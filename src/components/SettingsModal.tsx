@@ -1,5 +1,20 @@
 import { useEffect, useState } from 'react';
-import { Download, Eye, Plus, RotateCcw, Save, ShieldAlert, Trash2, X } from 'lucide-react';
+import {
+  BellRing,
+  Download,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  Plus,
+  RotateCcw,
+  Save,
+  Send,
+  ShieldAlert,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { getEdgeFunctionErrorMessage, supabase } from '../lib/supabase';
+import { isValidWhatsAppConfig, normalizeCallMeBotPhone } from '../lib/whatsappAlerts';
 import {
   DEFAULT_BOT_PROFILE,
   DEFAULT_CHECKLIST_ITEMS,
@@ -20,7 +35,7 @@ interface Props {
   onExportTasksCsv: () => void;
 }
 
-type SettingsTab = 'profile' | 'checklist' | 'xp' | 'backup';
+type SettingsTab = 'profile' | 'checklist' | 'xp' | 'whatsapp' | 'backup';
 
 export function SettingsModal({
   open,
@@ -40,6 +55,14 @@ export function SettingsModal({
   const [includePrivate, setIncludePrivate] = useState<boolean>(
     settings.include_private_in_exports,
   );
+  const [whatsappEnabled, setWhatsappEnabled] = useState<boolean>(
+    Boolean(settings.whatsapp_alerts_enabled),
+  );
+  const [whatsappPhone, setWhatsappPhone] = useState<string>(settings.whatsapp_phone ?? '');
+  const [whatsappApikey, setWhatsappApikey] = useState<string>(settings.whatsapp_apikey ?? '');
+  const [showApikey, setShowApikey] = useState(false);
+  const [waBusy, setWaBusy] = useState<'idle' | 'test' | 'check'>('idle');
+  const [waStatus, setWaStatus] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [showBotPreview, setShowBotPreview] = useState(false);
   const [previewMode, setPreviewMode] = useState<CoachMode>('coach');
@@ -54,6 +77,10 @@ export function SettingsModal({
     );
     setXpCfg(settings.xp_config);
     setIncludePrivate(settings.include_private_in_exports);
+    setWhatsappEnabled(Boolean(settings.whatsapp_alerts_enabled));
+    setWhatsappPhone(settings.whatsapp_phone ?? '');
+    setWhatsappApikey(settings.whatsapp_apikey ?? '');
+    setWaStatus(null);
   }, [open, settings]);
 
   if (!open) return null;
@@ -65,8 +92,61 @@ export function SettingsModal({
       daily_checklist_items: checklist.map((s) => s.trim()).filter(Boolean),
       xp_config: xpCfg,
       include_private_in_exports: includePrivate,
+      whatsapp_alerts_enabled: whatsappEnabled,
+      whatsapp_phone: whatsappPhone.trim() ? normalizeCallMeBotPhone(whatsappPhone) : '',
+      whatsapp_apikey: whatsappApikey.trim(),
     });
     setSaving(false);
+  };
+
+  const handleInvokeWhatsApp = async (action: 'test' | 'check_now') => {
+    const phone = normalizeCallMeBotPhone(whatsappPhone);
+    const apikey = whatsappApikey.trim();
+    if (!isValidWhatsAppConfig(phone, apikey)) {
+      setWaStatus({
+        kind: 'err',
+        text: 'Enter your WhatsApp number with country code (e.g. +9198XXXXXXXX) and CallMeBot API key first.',
+      });
+      return;
+    }
+
+    setWaBusy(action === 'test' ? 'test' : 'check');
+    setWaStatus(null);
+    try {
+      const { data, error } = await supabase.functions.invoke('deadline-alerts', {
+        body: { action, phone, apikey },
+      });
+      if (error) {
+        const msg = await getEdgeFunctionErrorMessage(
+          error,
+          'Could not reach deadline-alerts Edge Function. Deploy it to Supabase first.',
+        );
+        setWaStatus({ kind: 'err', text: msg });
+        return;
+      }
+      if (action === 'test') {
+        setWaStatus({
+          kind: 'ok',
+          text: 'Test message sent to WhatsApp! Save settings if you have not saved yet.',
+        });
+      } else {
+        const sent = Number((data as { sent?: number } | null)?.sent ?? 0);
+        const errs = (data as { errors?: string[] } | null)?.errors ?? [];
+        if (errs.length > 0) {
+          setWaStatus({ kind: 'err', text: errs.join(' | ') });
+        } else {
+          setWaStatus({
+            kind: 'ok',
+            text:
+              sent > 0
+                ? `Sent ${sent} WhatsApp deadline alert${sent > 1 ? 's' : ''}.`
+                : 'Checked deadlines — none due within 24h (or already notified).',
+          });
+        }
+      }
+    } finally {
+      setWaBusy('idle');
+    }
   };
 
   const updateXpField = (key: keyof XpConfig, val: number) => {
@@ -127,6 +207,7 @@ export function SettingsModal({
               ['profile', 'Bot Profile'],
               ['checklist', 'Daily Checklist'],
               ['xp', 'XP & Titles'],
+              ['whatsapp', 'WhatsApp Alerts'],
               ['backup', 'Privacy & Backup'],
             ] as Array<[SettingsTab, string]>
           ).map(([id, label]) => (
@@ -379,6 +460,133 @@ export function SettingsModal({
                     </div>
                   ))}
                 </div>
+              </div>
+            </div>
+          )}
+
+          {tab === 'whatsapp' && (
+            <div className="space-y-4">
+              <div className="rounded-2xl bg-[var(--gray)] border border-[var(--line)] p-4 space-y-2 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-sm">
+                    <BellRing className="w-4 h-4 text-[#0a63e8] dark:text-[#7cc6ff]" />
+                    CallMeBot WhatsApp Reminders
+                  </span>
+                  <a
+                    href="https://www.callmebot.com/blog/free-api-whatsapp-messages/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mono-label text-[10px] text-[#0a63e8] dark:text-[#7cc6ff] inline-flex items-center gap-1 hover:underline"
+                  >
+                    Get API Key
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                </div>
+                <p className="text-[var(--mut)] leading-relaxed">
+                  Automatically sends WhatsApp reminders for your live deadlines at{' '}
+                  <b>24 hours before</b>, <b>1 hour before</b>, and <b>when reached</b> (in IST).
+                  Private Recovery items are never included.
+                </p>
+              </div>
+
+              <label className="flex items-start gap-3 p-4 rounded-2xl border border-[var(--line)] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={whatsappEnabled}
+                  onChange={(e) => setWhatsappEnabled(e.target.checked)}
+                  className="cp-check mt-0.5 text-[var(--ink)] shrink-0"
+                />
+                <span className="text-xs space-y-0.5">
+                  <strong className="block text-sm font-medium">
+                    Enable live WhatsApp deadline messages
+                  </strong>
+                  <span className="text-[var(--mut)]">
+                    Checked automatically every 15 minutes once the Edge Function &amp; cron are
+                    configured.
+                  </span>
+                </span>
+              </label>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="mono-label text-[10px] text-[var(--mut)] block mb-1">
+                    WhatsApp Number (with country code)
+                  </label>
+                  <input
+                    type="tel"
+                    value={whatsappPhone}
+                    onChange={(e) => setWhatsappPhone(e.target.value)}
+                    placeholder="+919876543210"
+                    className="w-full px-3.5 py-2.5 rounded-2xl border border-[var(--line)] bg-[var(--gray)] text-sm font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="mono-label text-[10px] text-[var(--mut)] block mb-1">
+                    CallMeBot API Key
+                  </label>
+                  <div className="relative flex items-center">
+                    <input
+                      type={showApikey ? 'text' : 'password'}
+                      value={whatsappApikey}
+                      onChange={(e) => setWhatsappApikey(e.target.value)}
+                      placeholder="1234567"
+                      className="w-full px-3.5 py-2.5 pr-10 rounded-2xl border border-[var(--line)] bg-[var(--gray)] text-sm font-mono"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowApikey((v) => !v)}
+                      aria-label={showApikey ? 'Hide API key' : 'Show API key'}
+                      className="absolute right-2.5 p-1 text-[var(--mut)] hover:text-[var(--ink)]"
+                    >
+                      {showApikey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={waBusy !== 'idle'}
+                  onClick={() => void handleInvokeWhatsApp('test')}
+                  className="px-4 py-2 rounded-full bg-[#0a63e8] text-white mono-label text-xs font-semibold inline-flex items-center gap-1.5 hover:brightness-110 disabled:opacity-50"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  {waBusy === 'test' ? 'Sending test…' : 'Send Test WhatsApp'}
+                </button>
+                <button
+                  type="button"
+                  disabled={waBusy !== 'idle'}
+                  onClick={() => void handleInvokeWhatsApp('check_now')}
+                  className="px-4 py-2 rounded-full border border-[var(--line)] mono-label text-xs hover:bg-[var(--gray)] disabled:opacity-50"
+                >
+                  {waBusy === 'check' ? 'Checking…' : 'Check Deadlines Now'}
+                </button>
+              </div>
+
+              {waStatus && (
+                <div
+                  className={`rounded-2xl px-3.5 py-2.5 text-xs border ${
+                    waStatus.kind === 'ok'
+                      ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                      : 'bg-amber-500/10 border-amber-500/30 text-amber-800 dark:text-amber-300'
+                  }`}
+                >
+                  {waStatus.text}
+                </div>
+              )}
+
+              <div className="rounded-2xl border border-[var(--line)] p-4 text-xs space-y-1.5 text-[var(--mut)]">
+                <p className="font-semibold text-[var(--ink)]">One-time backend setup</p>
+                <p>
+                  1. Run <code className="text-[var(--ink)]">supabase/migrations/20261219_whatsapp_deadlines.sql</code> in Supabase SQL Editor.
+                </p>
+                <p>
+                  2. Set <code className="text-[var(--ink)]">CRON_SECRET</code> in Supabase Secrets and deploy <code className="text-[var(--ink)]">deadline-alerts</code>.
+                </p>
+                <p>
+                  3. Add GitHub secrets <code className="text-[var(--ink)]">SUPABASE_URL</code> &amp; <code className="text-[var(--ink)]">DEADLINE_CRON_SECRET</code> so the 15-min workflow runs automatically.
+                </p>
               </div>
             </div>
           )}

@@ -18,6 +18,9 @@ const DEFAULT_SETTINGS: UserSettings = {
   daily_checklist_items: DEFAULT_CHECKLIST_ITEMS,
   include_private_in_exports: false,
   streak_shields_used: [],
+  whatsapp_alerts_enabled: false,
+  whatsapp_phone: '',
+  whatsapp_apikey: '',
 };
 
 export function useUserSettings(userId: string | undefined, showToast: ShowToastFn) {
@@ -64,6 +67,9 @@ export function useUserSettings(userId: string | undefined, showToast: ShowToast
           streak_shields_used: Array.isArray(data.streak_shields_used)
             ? (data.streak_shields_used as string[])
             : [],
+          whatsapp_alerts_enabled: Boolean(data.whatsapp_alerts_enabled),
+          whatsapp_phone: typeof data.whatsapp_phone === 'string' ? data.whatsapp_phone : '',
+          whatsapp_apikey: typeof data.whatsapp_apikey === 'string' ? data.whatsapp_apikey : '',
           updated_at: data.updated_at as string | undefined,
         });
       }
@@ -95,18 +101,45 @@ export function useUserSettings(userId: string | undefined, showToast: ShowToast
       const prev = settings;
       setSettings(next);
 
-      const { error } = await supabase.from('user_settings').upsert(
+      const basePayload = {
+        user_id: userId,
+        xp_config: next.xp_config,
+        bot_profile: next.bot_profile,
+        daily_checklist_items: next.daily_checklist_items,
+        include_private_in_exports: next.include_private_in_exports,
+        streak_shields_used: next.streak_shields_used,
+        updated_at: new Date().toISOString(),
+      };
+
+      let { error } = await supabase.from('user_settings').upsert(
         {
-          user_id: userId,
-          xp_config: next.xp_config,
-          bot_profile: next.bot_profile,
-          daily_checklist_items: next.daily_checklist_items,
-          include_private_in_exports: next.include_private_in_exports,
-          streak_shields_used: next.streak_shields_used,
-          updated_at: new Date().toISOString(),
+          ...basePayload,
+          whatsapp_alerts_enabled: next.whatsapp_alerts_enabled,
+          whatsapp_phone: next.whatsapp_phone.trim(),
+          whatsapp_apikey: next.whatsapp_apikey.trim(),
         },
         { onConflict: 'user_id' },
       );
+
+      if (
+        error &&
+        (error.code === '42703' ||
+          error.code === 'PGRST204' ||
+          error.message.includes('whatsapp_'))
+      ) {
+        const retry = await supabase
+          .from('user_settings')
+          .upsert(basePayload, { onConflict: 'user_id' });
+        error = retry.error;
+        if (!error) {
+          showToast({
+            message:
+              'Profile saved, but run the WhatsApp SQL migration in Supabase to store phone & CallMeBot key.',
+            variant: 'info',
+          });
+          return true;
+        }
+      }
 
       if (error) {
         setSettings(prev);
