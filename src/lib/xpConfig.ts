@@ -64,10 +64,10 @@ export const DEFAULT_BOT_PROFILE: BotProfile = {
 };
 
 export const DEFAULT_CHECKLIST_ITEMS: string[] = [
-  'First 10 minutes: do the sticky-note task',
-  'Hands-on lab or practice, not just videos',
-  'Phone in another room during the block',
-  'Write one line in my learning log',
+  'Attempt the task myself before opening any tutorial',
+  'Finish session with concrete output (feature, script, or commit)',
+  'Spend 70% of study time building vs. 10% passive exploration',
+  'Phone in another room during the focus block',
   'Set up tomorrow: laptop open, first action noted',
 ];
 

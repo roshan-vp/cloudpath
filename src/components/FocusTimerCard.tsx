@@ -2,6 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { Save } from 'lucide-react';
 import { formatStudyDuration, pad2 } from '../lib/dates';
 import type { StudyTotals } from '../lib/dates';
+import {
+  EFFORT_BUCKET_META,
+  inferEffortBucketFromCategory,
+  type EffortBucket,
+} from '../lib/executionPlan';
 import type { Task } from '../types';
 import { GlidingTabs, HoldToConfirmButton } from './MotionPrimitives';
 
@@ -20,6 +25,7 @@ interface FocusTimerCardProps {
     durationSeconds: number;
     source: 'pomodoro' | 'stopwatch';
     taskId?: string | null;
+    effortBucket?: EffortBucket;
   }) => Promise<unknown>;
   onAfterWorkSession?: (taskTitle: string) => void;
 }
@@ -62,6 +68,7 @@ export function FocusTimerCard({
 }: FocusTimerCardProps) {
   const [activeTab, setActiveTab] = useState<'timer' | 'stopwatch'>('timer');
   const [linkedTaskId, setLinkedTaskId] = useState<string>('');
+  const [effortBucket, setEffortBucket] = useState<EffortBucket>('building');
   const cardRef = useRef<HTMLDivElement | null>(null);
 
   // Timer state
@@ -123,6 +130,7 @@ export function FocusTimerCard({
             durationSeconds: workSeconds,
             source: 'pomodoro',
             taskId: linkedTaskId || null,
+            effortBucket,
           });
           const linkedTitle = tasks.find((t) => t.id === linkedTaskId)?.title ?? 'Study session';
           onAfterWorkSession?.(linkedTitle);
@@ -224,6 +232,7 @@ export function FocusTimerCard({
       durationSeconds: secs,
       source: 'stopwatch',
       taskId: linkedTaskId || null,
+      effortBucket,
     });
     setSavingSw(false);
     handleSwReset();
@@ -315,14 +324,19 @@ export function FocusTimerCard({
           </>
         )}
 
-        <div className="mt-3">
+        <div className="mt-3 space-y-2">
           <label htmlFor="focus-linked-task" className="sr-only">
             Link focus session to task
           </label>
           <select
             id="focus-linked-task"
             value={linkedTaskId}
-            onChange={(e) => setLinkedTaskId(e.target.value)}
+            onChange={(e) => {
+              const nextId = e.target.value;
+              setLinkedTaskId(nextId);
+              const t = tasks.find((row) => row.id === nextId);
+              if (t) setEffortBucket(inferEffortBucketFromCategory(t.category));
+            }}
             className={`w-full rounded-xl px-3 py-2 text-xs font-medium border ${
               activeTab === 'timer'
                 ? 'bg-black/10 border-black/20 text-[#0b0d12]'
@@ -338,6 +352,31 @@ export function FocusTimerCard({
               </option>
             ))}
           </select>
+
+          <div className="flex flex-wrap gap-1" role="group" aria-label="70-20-10 effort split">
+            {EFFORT_BUCKET_META.map((b) => {
+              const active = effortBucket === b.id;
+              return (
+                <button
+                  key={b.id}
+                  type="button"
+                  onClick={() => setEffortBucket(b.id)}
+                  title={b.hint}
+                  className={`px-2.5 py-1 rounded-full mono-label text-[10px] border transition ${
+                    active
+                      ? activeTab === 'timer'
+                        ? 'bg-[#0b0d12] text-[#d6ff4d] border-[#0b0d12] font-semibold'
+                        : 'bg-[#d6ff4d] text-[#0b0d12] border-[#d6ff4d] font-semibold'
+                      : activeTab === 'timer'
+                        ? 'border-black/20 text-[#0b0d12]/75 hover:bg-black/10'
+                        : 'border-white/20 text-white/75 hover:bg-white/10'
+                  }`}
+                >
+                  {b.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {activeTab === 'timer' ? (

@@ -1,15 +1,23 @@
 import { useEffect, useMemo, useState } from 'react';
 import { addDaysStr, formatHoursDecimal, formatLocalDate, formatStudyDuration } from '../lib/dates';
 import type { StudyTotals } from '../lib/dates';
+import {
+  compute702010Split,
+  SUNDAY_AUDIT_ITEMS,
+  type ExecutionPlanState,
+} from '../lib/executionPlan';
 import type { StreakStats } from '../lib/streaks';
 import type { HabitStreakStats, LevelProgress, XpSummary } from '../lib/xp';
-import type { Habit, WeeklyReview } from '../types';
+import type { FocusSession, Habit, WeeklyReview } from '../types';
 import { XpDashboardCard } from './XpDashboardCard';
 
 interface Props {
   weeklyReview: WeeklyReview | null;
   weekStartStr: string;
   studyTotals: StudyTotals;
+  focusSessions: FocusSession[];
+  executionState: ExecutionPlanState;
+  onUpdateExecutionState: (updater: (prev: ExecutionPlanState) => ExecutionPlanState) => void;
   onSaveWeeklyReview: (content: string) => void;
   levelProgress: LevelProgress;
   xpSummary: XpSummary;
@@ -24,6 +32,9 @@ export function WeeklyReviewSection({
   weeklyReview,
   weekStartStr,
   studyTotals,
+  focusSessions,
+  executionState,
+  onUpdateExecutionState,
   onSaveWeeklyReview,
   levelProgress,
   xpSummary,
@@ -32,6 +43,16 @@ export function WeeklyReviewSection({
   habitStreaks,
 }: Props) {
   const [content, setContent] = useState(weeklyReview?.content ?? '');
+
+  const splitStats = useMemo(
+    () => compute702010Split(focusSessions, executionState.sessionBuckets, weekStartStr),
+    [focusSessions, executionState.sessionBuckets, weekStartStr],
+  );
+  const weekAudit = executionState.sundayAudits[weekStartStr] ?? {
+    checked: SUNDAY_AUDIT_ITEMS.map(() => false),
+    blockerNote: '',
+  };
+  const auditCheckedCount = weekAudit.checked.filter(Boolean).length;
 
   useEffect(() => {
     setContent(weeklyReview?.content ?? '');
@@ -142,23 +163,136 @@ export function WeeklyReviewSection({
         </div>
       </div>
 
-      {/* Sunday Review + Anti-Skip Card */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
-        <div className="lg:col-span-7 rounded-[24px] p-6 bg-[var(--gray)] border border-[var(--line)]">
-          <div className="flex items-center justify-between gap-2 mb-1">
-            <h3 className="font-medium text-lg">Sunday review</h3>
-            <span className="mono-label text-[var(--mut)]">Week of {weekStartStr}</span>
+      {/* 70-20-10 Weekly Time Split Guideline */}
+      <div className="rounded-[24px] p-6 bg-[var(--gray)] border border-[var(--line)] space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span className="mono-label text-[var(--mut)]">
+              Flexible Guideline · Not a Tracking Obsession
+            </span>
+            <h3 className="font-medium text-lg mt-0.5">70-20-10 Time Split (This Week)</h3>
           </div>
-          <p className="text-xs text-[var(--mut)] mb-3">
-            What did I finish? What slipped? What are my top 3 priorities next week?
-          </p>
+          {splitStats.totalMinutes > 0 && splitStats.explorationPct > 20 && (
+            <span className="mono-label text-[11px] px-3 py-1 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/35">
+              Exploration at {splitStats.explorationPct}% — shift back toward Building
+            </span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+          {[
+            {
+              label: '70% Building',
+              pct: splitStats.buildingPct,
+              mins: splitStats.buildingMinutes,
+              target: 70,
+              color: 'bg-[#d6ff4d]',
+              desc: 'Implement, debug, test & deploy',
+            },
+            {
+              label: '20% Fundamentals',
+              pct: splitStats.fundamentalsPct,
+              mins: splitStats.fundamentalsMinutes,
+              target: 20,
+              color: 'bg-[#2a93fb]',
+              desc: 'Linux, networking, Python & core concepts',
+            },
+            {
+              label: '10% Exploration',
+              pct: splitStats.explorationPct,
+              mins: splitStats.explorationMinutes,
+              target: 10,
+              color: 'bg-[var(--mut)]',
+              desc: 'Tutorials, new tools & research',
+            },
+          ].map((b) => (
+            <div
+              key={b.label}
+              className="rounded-2xl bg-[var(--bg)] border border-[var(--line)] p-4 space-y-2"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="mono-label text-[var(--ink)]">{b.label}</span>
+                <span className="font-mono font-semibold tabular-nums">
+                  {b.pct}% ({b.mins}m)
+                </span>
+              </div>
+              <div className="h-2 rounded-full bg-[var(--gray)] overflow-hidden">
+                <div
+                  className={`h-full rounded-full ${b.color}`}
+                  style={{ width: `${Math.min(100, Math.max(b.mins > 0 ? 6 : 0, b.pct))}%` }}
+                />
+              </div>
+              <p className="text-[11px] text-[var(--mut)]">{b.desc}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Sunday Execution Audit + Anti-Skip Card */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+        <div className="lg:col-span-7 rounded-[24px] p-6 bg-[var(--gray)] border border-[var(--line)] space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="font-medium text-lg">Sunday Execution Audit</h3>
+              <p className="text-xs text-[var(--mut)]">
+                Week of {weekStartStr} · {auditCheckedCount}/{SUNDAY_AUDIT_ITEMS.length} checked · Do
+                not chase a perfect score—identify what prevented execution.
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            {SUNDAY_AUDIT_ITEMS.map((itemText, idx) => {
+              const isChecked = Boolean(weekAudit.checked[idx]);
+              const cid = `sunday-audit-${idx}`;
+              return (
+                <div
+                  key={itemText}
+                  className="flex items-start gap-2.5 py-1.5 border-b border-[var(--line)] last:border-b-0"
+                >
+                  <input
+                    id={cid}
+                    type="checkbox"
+                    checked={isChecked}
+                    onChange={() =>
+                      onUpdateExecutionState((prev) => {
+                        const cur = prev.sundayAudits[weekStartStr] ?? {
+                          checked: SUNDAY_AUDIT_ITEMS.map(() => false),
+                          blockerNote: '',
+                        };
+                        const nextChecked = [...cur.checked];
+                        nextChecked[idx] = !nextChecked[idx];
+                        return {
+                          ...prev,
+                          sundayAudits: {
+                            ...prev.sundayAudits,
+                            [weekStartStr]: { ...cur, checked: nextChecked },
+                          },
+                        };
+                      })
+                    }
+                    className="cp-check mt-0.5 text-[var(--ink)]"
+                  />
+                  <label
+                    htmlFor={cid}
+                    className={`text-xs sm:text-sm cursor-pointer flex-1 ${
+                      isChecked ? 'line-through opacity-60' : ''
+                    }`}
+                  >
+                    {itemText}
+                  </label>
+                </div>
+              );
+            })}
+          </div>
+
           <textarea
-            rows={7}
+            rows={5}
             aria-label="Sunday weekly review"
             value={content}
             onChange={(e) => setContent(e.target.value)}
             onBlur={() => onSaveWeeklyReview(content)}
-            placeholder="Write your weekly review…"
+            placeholder="What prevented execution this week? What did I deploy/ship? What are next week's top priorities?"
             className="w-full px-4 py-3 rounded-2xl border border-[var(--line)] bg-[var(--bg)] text-sm"
           />
         </div>

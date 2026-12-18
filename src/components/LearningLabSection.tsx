@@ -1,17 +1,15 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import {
   BookmarkPlus,
   BookOpen,
   Bug,
   CheckCircle2,
   Layers,
-  Mic,
   Play,
   Plus,
   RotateCcw,
   Search,
   Sparkles,
-  Square,
   Trash2,
   X,
 } from 'lucide-react';
@@ -30,7 +28,6 @@ import type {
   LearningLogEntry,
   SkillLevel,
   SkillMastery,
-  TeachSession,
 } from '../types';
 
 interface Props {
@@ -40,7 +37,6 @@ interface Props {
   calibration: CalibrationBucket[];
   learningLogs: LearningLogEntry[];
   errorLogs: ErrorLogEntry[];
-  teachSessions: TeachSession[];
   skills: SkillMastery[];
   onCreateDeck: (title: string, description?: string) => Promise<Deck | null>;
   onCreateCard: (input: {
@@ -63,12 +59,6 @@ interface Props {
     fix: string;
   }) => Promise<unknown>;
   onMarkErrorReviewed: (entry: ErrorLogEntry) => Promise<void>;
-  onSaveTeachSession: (params: {
-    topic: string;
-    notes: string;
-    audioBlob?: Blob | null;
-  }) => Promise<unknown>;
-  onGetSignedAudioUrl: (path: string) => Promise<string | null>;
   onSetSkillLevel: (skill: string, level: SkillLevel) => Promise<void>;
 }
 
@@ -86,7 +76,6 @@ export function LearningLabSection({
   calibration,
   learningLogs,
   errorLogs,
-  teachSessions,
   skills,
   onCreateDeck,
   onCreateCard,
@@ -95,8 +84,6 @@ export function LearningLabSection({
   onAddLearningLog,
   onAddErrorLog,
   onMarkErrorReviewed,
-  onSaveTeachSession,
-  onGetSignedAudioUrl,
   onSetSkillLevel,
 }: Props) {
   // Flashcards state
@@ -130,25 +117,8 @@ export function LearningLabSection({
   const [errSearch, setErrSearch] = useState('');
   const [reviewOldMode, setReviewOldMode] = useState(false);
 
-  // Teach it out loud state
-  const [teachTopic, setTeachTopic] = useState('');
-  const [teachNotes, setTeachNotes] = useState('');
-  const [recording, setRecording] = useState(false);
-  const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
-  const [audioPreviewUrl, setAudioPreviewUrl] = useState<string | null>(null);
-  const [playingSessionId, setPlayingSessionId] = useState<string | null>(null);
-  const [playbackUrl, setPlaybackUrl] = useState<string | null>(null);
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const chunksRef = useRef<BlobPart[]>([]);
-
   // Custom skill input
   const [newSkill, setNewSkill] = useState('');
-
-  useEffect(() => {
-    return () => {
-      if (audioPreviewUrl) URL.revokeObjectURL(audioPreviewUrl);
-    };
-  }, [audioPreviewUrl]);
 
   const queueCards = useMemo(() => {
     if (selectedDeckId === 'all') return dueCards;
@@ -233,60 +203,6 @@ export function LearningLabSection({
     }
     return list;
   }, [errorLogs, errSearch, reviewOldMode]);
-
-  const startRecording = async () => {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const recorder = new MediaRecorder(stream);
-      chunksRef.current = [];
-      recorder.ondataavailable = (ev) => {
-        if (ev.data.size > 0) chunksRef.current.push(ev.data);
-      };
-      recorder.onstop = () => {
-        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' });
-        setAudioBlob(blob);
-        if (audioPreviewUrl) URL.revokeObjectURL(audioPreviewUrl);
-        setAudioPreviewUrl(URL.createObjectURL(blob));
-        stream.getTracks().forEach((t) => t.stop());
-      };
-      mediaRecorderRef.current = recorder;
-      recorder.start();
-      setRecording(true);
-    } catch {
-      alert('Microphone permission is required to record audio.');
-    }
-  };
-
-  const stopRecording = () => {
-    mediaRecorderRef.current?.stop();
-    setRecording(false);
-  };
-
-  const handleSaveTeach = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!teachTopic.trim() && !teachNotes.trim() && !audioBlob) return;
-    await onSaveTeachSession({
-      topic: teachTopic || 'Weekly cloud concept',
-      notes: teachNotes,
-      audioBlob,
-    });
-    setTeachTopic('');
-    setTeachNotes('');
-    setAudioBlob(null);
-    if (audioPreviewUrl) {
-      URL.revokeObjectURL(audioPreviewUrl);
-      setAudioPreviewUrl(null);
-    }
-  };
-
-  const handlePlaySavedAudio = async (session: TeachSession) => {
-    if (!session.audio_path) return;
-    const url = await onGetSignedAudioUrl(session.audio_path);
-    if (url) {
-      setPlayingSessionId(session.id);
-      setPlaybackUrl(url);
-    }
-  };
 
   return (
     <section className="space-y-6">
@@ -836,10 +752,8 @@ export function LearningLabSection({
         })()}
       </div>
 
-      {/* Row 2: Error Log + Weekly Teach It Out Loud */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
-        {/* Error Log */}
-        <div className="lg:col-span-7 rounded-[24px] p-6 bg-[var(--gray)] border border-[var(--line)]">
+      {/* Row 2: Error Log (Debugging & Fixes) */}
+      <div className="rounded-[24px] p-6 bg-[var(--gray)] border border-[var(--line)]">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <div className="flex items-center gap-2">
               <Bug className="w-4 h-4 text-red-500" />
@@ -955,97 +869,6 @@ export function LearningLabSection({
             )}
           </div>
         </div>
-
-        {/* Weekly Teach It Out Loud */}
-        <div className="lg:col-span-5 rounded-[24px] p-6 bg-[var(--gray)] border border-[var(--line)] flex flex-col justify-between">
-          <div>
-            <span className="mono-label text-[#0a63e8]">Feynman Technique</span>
-            <h3 className="font-medium text-lg mt-0.5">Weekly “Teach it out loud”</h3>
-            <p className="text-xs text-[var(--mut)] mt-1">
-              Explain a concept in plain English without looking at notes. Stored privately in
-              Supabase Storage.
-            </p>
-
-            <form onSubmit={handleSaveTeach} className="mt-4 space-y-2.5">
-              <input
-                type="text"
-                value={teachTopic}
-                onChange={(e) => setTeachTopic(e.target.value)}
-                placeholder="Concept to teach (e.g. How DNS + ALB route traffic)"
-                className="w-full px-3 py-2 rounded-xl border border-[var(--line)] bg-[var(--bg)] text-xs"
-              />
-              <textarea
-                rows={3}
-                value={teachNotes}
-                onChange={(e) => setTeachNotes(e.target.value)}
-                placeholder="Key points or gaps you noticed while speaking…"
-                className="w-full px-3 py-2 rounded-xl border border-[var(--line)] bg-[var(--bg)] text-xs"
-              />
-
-              <div className="flex flex-wrap items-center gap-2">
-                {!recording ? (
-                  <button
-                    type="button"
-                    onClick={startRecording}
-                    className="px-4 py-2 rounded-full bg-[#0b0d12] text-white dark:bg-white dark:text-[#0b0d12] mono-label text-xs inline-flex items-center gap-1.5"
-                  >
-                    <Mic className="w-3.5 h-3.5 text-[#d6ff4d] dark:text-[#0a63e8]" />
-                    Record audio
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={stopRecording}
-                    className="px-4 py-2 rounded-full bg-red-600 text-white mono-label text-xs inline-flex items-center gap-1.5 animate-pulse"
-                  >
-                    <Square className="w-3.5 h-3.5" />
-                    Stop recording
-                  </button>
-                )}
-
-                <button
-                  type="submit"
-                  className="px-4 py-2 rounded-full bg-[#d6ff4d] text-[#0b0d12] mono-label text-xs font-semibold"
-                >
-                  Save session
-                </button>
-              </div>
-
-              {audioPreviewUrl && (
-                <audio controls src={audioPreviewUrl} className="w-full h-9 mt-2" />
-              )}
-            </form>
-          </div>
-
-          {teachSessions.length > 0 && (
-            <div className="mt-4 pt-3 border-t border-[var(--line)] space-y-2 max-h-40 overflow-y-auto">
-              {teachSessions.slice(0, 4).map((ts) => (
-                <div
-                  key={ts.id}
-                  className="rounded-xl bg-[var(--bg)] border border-[var(--line)] px-3 py-2 text-xs"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium truncate">{ts.topic}</span>
-                    {ts.audio_path && (
-                      <button
-                        type="button"
-                        onClick={() => handlePlaySavedAudio(ts)}
-                        className="inline-flex items-center gap-1 text-[#0a63e8] dark:text-[#7cc6ff] mono-label text-[10px]"
-                      >
-                        <Play className="w-3 h-3" />
-                        Play
-                      </button>
-                    )}
-                  </div>
-                  {playingSessionId === ts.id && playbackUrl && (
-                    <audio controls autoPlay src={playbackUrl} className="w-full h-8 mt-1.5" />
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
 
       {/* Row 3: Skill Mastery Matrix */}
       <div className="rounded-[24px] p-6 bg-[var(--gray)] border border-[var(--line)]">
