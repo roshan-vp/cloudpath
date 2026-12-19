@@ -15,19 +15,12 @@ export interface First7DaysState {
   checkedSteps: boolean[];
 }
 
-export interface SundayAuditWeek {
-  checked: boolean[];
-  blockerNote: string;
-}
-
 export interface ExecutionPlanState {
   direction: DirectionTrack;
   first7Days: First7DaysState;
   yearEvidenceNote: string;
   /** Maps focus_session id (or `${started_at}_${minutes}`) -> effort bucket */
   sessionBuckets: Record<string, EffortBucket>;
-  /** Keyed by weekStartStr (YYYY-MM-DD) */
-  sundayAudits: Record<string, SundayAuditWeek>;
 }
 
 export const DEFAULT_DIRECTION: DirectionTrack = {
@@ -83,15 +76,6 @@ export const THREE_PRINCIPLES = [
   },
 ] as const;
 
-export const SUNDAY_AUDIT_ITEMS = [
-  'I built or improved a real feature.',
-  'I committed meaningful code to GitHub.',
-  'I solved Linux, Python, or problem-solving tasks independently.',
-  'I learned something by debugging a real problem.',
-  'I made measurable progress toward deploying my project.',
-  'I reviewed my mistakes and planned the next week.',
-] as const;
-
 export const EFFORT_BUCKET_META: Array<{
   id: EffortBucket;
   label: string;
@@ -130,7 +114,6 @@ export function getDefaultExecutionState(): ExecutionPlanState {
     },
     yearEvidenceNote: '',
     sessionBuckets: {},
-    sundayAudits: {},
   };
 }
 
@@ -167,10 +150,6 @@ export function loadExecutionState(): ExecutionPlanState {
       sessionBuckets:
         parsed.sessionBuckets && typeof parsed.sessionBuckets === 'object'
           ? parsed.sessionBuckets
-          : {},
-      sundayAudits:
-        parsed.sundayAudits && typeof parsed.sundayAudits === 'object'
-          ? parsed.sundayAudits
           : {},
     };
   } catch {

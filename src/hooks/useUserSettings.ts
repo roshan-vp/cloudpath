@@ -4,16 +4,13 @@ import { supabase } from '../lib/supabase';
 import {
   DEFAULT_BOT_PROFILE,
   DEFAULT_CHECKLIST_ITEMS,
-  DEFAULT_XP_CONFIG,
   normalizeBotProfile,
-  normalizeXpConfig,
-} from '../lib/xpConfig';
-import type { BotProfile, ToastItem, UserSettings, XpConfig } from '../types';
+} from '../lib/profileDefaults';
+import type { BotProfile, ToastItem, UserSettings } from '../types';
 
 type ShowToastFn = (toast: Omit<ToastItem, 'id'>, durationMs?: number) => string;
 
 const DEFAULT_SETTINGS: UserSettings = {
-  xp_config: DEFAULT_XP_CONFIG,
   bot_profile: DEFAULT_BOT_PROFILE,
   daily_checklist_items: DEFAULT_CHECKLIST_ITEMS,
   include_private_in_exports: false,
@@ -59,7 +56,6 @@ export function useUserSettings(userId: string | undefined, showToast: ShowToast
 
         setSettings({
           user_id: data.user_id as string,
-          xp_config: normalizeXpConfig(data.xp_config as Partial<XpConfig>),
           bot_profile: normalizeBotProfile(data.bot_profile as Partial<BotProfile>),
           daily_checklist_items:
             rawChecklist.length > 0 ? rawChecklist : DEFAULT_CHECKLIST_ITEMS,
@@ -88,7 +84,6 @@ export function useUserSettings(userId: string | undefined, showToast: ShowToast
       const next: UserSettings = {
         ...settings,
         ...patch,
-        xp_config: patch.xp_config ? normalizeXpConfig(patch.xp_config) : settings.xp_config,
         bot_profile: patch.bot_profile
           ? normalizeBotProfile(patch.bot_profile)
           : settings.bot_profile,
@@ -103,7 +98,6 @@ export function useUserSettings(userId: string | undefined, showToast: ShowToast
 
       const basePayload = {
         user_id: userId,
-        xp_config: next.xp_config,
         bot_profile: next.bot_profile,
         daily_checklist_items: next.daily_checklist_items,
         include_private_in_exports: next.include_private_in_exports,
@@ -196,7 +190,6 @@ export function useUserSettings(userId: string | undefined, showToast: ShowToast
     loading,
     schemaReady,
     settings,
-    xpConfig: settings.xp_config,
     botProfile: settings.bot_profile,
     checklistItems,
     includePrivateInExports: settings.include_private_in_exports,

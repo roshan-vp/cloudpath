@@ -1,5 +1,5 @@
 import { buildTimeFlowContext } from './botContext';
-import type { BotProfile, CoachMode, Deck, Habit, SkillMastery, Task } from '../types';
+import type { BotProfile, CoachMode, Deck, SkillMastery, Task } from '../types';
 
 export interface DynamicPromptInput {
   profile: BotProfile;
@@ -8,8 +8,6 @@ export interface DynamicPromptInput {
   dueCardsCount: number;
   streakCurrent: number;
   badDayActive: boolean;
-  habits: Habit[];
-  includePrivateHabits: boolean;
   skills?: SkillMastery[];
   decks?: Deck[];
 }
@@ -28,18 +26,11 @@ export function buildDynamicBotPrompts(input: DynamicPromptInput): string[] {
     dueCardsCount,
     streakCurrent,
     badDayActive,
-    habits,
-    includePrivateHabits,
     skills = [],
     decks = [],
   } = input;
 
   const topTask = openTasks.find((t) => t.is_must_do) ?? openTasks[0];
-  const visibleHabits = habits.filter(
-    (h) => h.active && (!h.is_private || includePrivateHabits),
-  );
-  const avoidSample = visibleHabits.find((h) => h.type === 'avoid');
-  const buildSample = visibleHabits.find((h) => h.type === 'build');
   const weakSkill =
     skills.find((s) => s.level === 'seen') ?? skills.find((s) => s.level === 'practiced');
   const sampleDeck = decks[0];
@@ -92,14 +83,6 @@ export function buildDynamicBotPrompts(input: DynamicPromptInput): string[] {
       pool.push(
         `I have ${dueCardsCount} due flashcards—how should I pair recall with hands-on practice?`,
       );
-    }
-    if (avoidSample) {
-      const label = avoidSample.is_private ? avoidSample.neutral_label : avoidSample.name;
-      pool.push(`How do I prevent "${clip(label, 35)}" tonight and protect my clean streak?`);
-    }
-    if (buildSample) {
-      const label = buildSample.is_private ? buildSample.neutral_label : buildSample.name;
-      pool.push(`Where does "${clip(label, 35)}" fit best around today’s study block?`);
     }
     pool.push(
       `Streak is ${streakCurrent} days—apply "${clip(profile.philosophy, 60)}" to keep momentum.`,

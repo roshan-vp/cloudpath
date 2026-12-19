@@ -1,15 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Flame } from 'lucide-react';
 import { addDaysStr, formatHoursDecimal, formatLocalDate, formatStudyDuration } from '../lib/dates';
 import type { StudyTotals } from '../lib/dates';
-import {
-  compute702010Split,
-  SUNDAY_AUDIT_ITEMS,
-  type ExecutionPlanState,
-} from '../lib/executionPlan';
+import { compute702010Split, type ExecutionPlanState } from '../lib/executionPlan';
 import type { StreakStats } from '../lib/streaks';
-import type { HabitStreakStats, LevelProgress, XpSummary } from '../lib/xp';
-import type { FocusSession, Habit, WeeklyReview } from '../types';
-import { XpDashboardCard } from './XpDashboardCard';
+import type { FocusSession, WeeklyReview } from '../types';
 
 interface Props {
   weeklyReview: WeeklyReview | null;
@@ -17,13 +12,8 @@ interface Props {
   studyTotals: StudyTotals;
   focusSessions: FocusSession[];
   executionState: ExecutionPlanState;
-  onUpdateExecutionState: (updater: (prev: ExecutionPlanState) => ExecutionPlanState) => void;
   onSaveWeeklyReview: (content: string) => void;
-  levelProgress: LevelProgress;
-  xpSummary: XpSummary;
   studyStreak: StreakStats;
-  habits: Habit[];
-  habitStreaks: Record<string, HabitStreakStats>;
 }
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -34,13 +24,8 @@ export function WeeklyReviewSection({
   studyTotals,
   focusSessions,
   executionState,
-  onUpdateExecutionState,
   onSaveWeeklyReview,
-  levelProgress,
-  xpSummary,
   studyStreak,
-  habits,
-  habitStreaks,
 }: Props) {
   const [content, setContent] = useState(weeklyReview?.content ?? '');
 
@@ -48,11 +33,6 @@ export function WeeklyReviewSection({
     () => compute702010Split(focusSessions, executionState.sessionBuckets, weekStartStr),
     [focusSessions, executionState.sessionBuckets, weekStartStr],
   );
-  const weekAudit = executionState.sundayAudits[weekStartStr] ?? {
-    checked: SUNDAY_AUDIT_ITEMS.map(() => false),
-    blockerNote: '',
-  };
-  const auditCheckedCount = weekAudit.checked.filter(Boolean).length;
 
   useEffect(() => {
     setContent(weeklyReview?.content ?? '');
@@ -91,14 +71,20 @@ export function WeeklyReviewSection({
         </h2>
       </div>
 
-      {/* XP & Streaks Dashboard */}
-      <XpDashboardCard
-        levelProgress={levelProgress}
-        xpSummary={xpSummary}
-        studyStreak={studyStreak}
-        habits={habits}
-        habitStreaks={habitStreaks}
-      />
+      {/* Study Consistency Streak */}
+      <div className="rounded-[24px] p-5 sm:p-6 bg-[var(--gray)] border border-[var(--line)] flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <span className="mono-label text-[var(--mut)]">Real Consistency</span>
+          <h3 className="font-medium text-xl tracking-tight">Study Streak</h3>
+        </div>
+        <div className="rounded-2xl bg-[#0b0d12] text-white px-5 py-3 flex items-center gap-4">
+          <span className="mono-label text-[#d6ff4d] flex items-center gap-1.5 text-xs">
+            <Flame className="w-4 h-4" />
+            Current: {studyStreak.current}d
+          </span>
+          <span className="text-xs text-white/80 font-mono">Best: {studyStreak.best}d</span>
+        </div>
+      </div>
 
       {/* Combined Pomodoro + Stopwatch Study Hours */}
       <div className="rounded-[24px] p-6 bg-[var(--gray)] border border-[var(--line)]">
@@ -228,67 +214,19 @@ export function WeeklyReviewSection({
         </div>
       </div>
 
-      {/* Sunday Execution Audit + Anti-Skip Card */}
+      {/* Weekly Review + Anti-Skip Card */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
         <div className="lg:col-span-7 rounded-[24px] p-6 bg-[var(--gray)] border border-[var(--line)] space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="font-medium text-lg">Sunday Execution Audit</h3>
-              <p className="text-xs text-[var(--mut)]">
-                Week of {weekStartStr} · {auditCheckedCount}/{SUNDAY_AUDIT_ITEMS.length} checked · Do
-                not chase a perfect score—identify what prevented execution.
-              </p>
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            {SUNDAY_AUDIT_ITEMS.map((itemText, idx) => {
-              const isChecked = Boolean(weekAudit.checked[idx]);
-              const cid = `sunday-audit-${idx}`;
-              return (
-                <div
-                  key={itemText}
-                  className="flex items-start gap-2.5 py-1.5 border-b border-[var(--line)] last:border-b-0"
-                >
-                  <input
-                    id={cid}
-                    type="checkbox"
-                    checked={isChecked}
-                    onChange={() =>
-                      onUpdateExecutionState((prev) => {
-                        const cur = prev.sundayAudits[weekStartStr] ?? {
-                          checked: SUNDAY_AUDIT_ITEMS.map(() => false),
-                          blockerNote: '',
-                        };
-                        const nextChecked = [...cur.checked];
-                        nextChecked[idx] = !nextChecked[idx];
-                        return {
-                          ...prev,
-                          sundayAudits: {
-                            ...prev.sundayAudits,
-                            [weekStartStr]: { ...cur, checked: nextChecked },
-                          },
-                        };
-                      })
-                    }
-                    className="cp-check mt-0.5 text-[var(--ink)]"
-                  />
-                  <label
-                    htmlFor={cid}
-                    className={`text-xs sm:text-sm cursor-pointer flex-1 ${
-                      isChecked ? 'line-through opacity-60' : ''
-                    }`}
-                  >
-                    {itemText}
-                  </label>
-                </div>
-              );
-            })}
+          <div>
+            <h3 className="font-medium text-lg">Weekly Review Notes</h3>
+            <p className="text-xs text-[var(--mut)]">
+              Week of {weekStartStr} · Capture what actually shipped and what blocked execution.
+            </p>
           </div>
 
           <textarea
-            rows={5}
-            aria-label="Sunday weekly review"
+            rows={7}
+            aria-label="Weekly review"
             value={content}
             onChange={(e) => setContent(e.target.value)}
             onBlur={() => onSaveWeeklyReview(content)}

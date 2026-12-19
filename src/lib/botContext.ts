@@ -2,7 +2,6 @@ import { addDaysStr } from './dates';
 import type { StudyTotals } from './dates';
 import { getKolkataDateStr, getKolkataTimeStr } from './recovery';
 import type { StreakStats } from './streaks';
-import type { HabitStreakStats, LevelProgress, XpSummary } from './xp';
 import type {
   BotProfile,
   Checkin,
@@ -13,9 +12,7 @@ import type {
   Deck,
   ErrorLogEntry,
   Flashcard,
-  Habit,
   LearningLogEntry,
-  Milestone,
   SkillMastery,
   Task,
   WeeklyReview,
@@ -24,9 +21,6 @@ import type {
 export interface BotContextInput {
   mode: CoachMode;
   botProfile: BotProfile;
-  habits: Habit[];
-  habitStreaks: Record<string, HabitStreakStats>;
-  includePrivateHabits: boolean;
   tasks: Task[];
   checklist: DailyChecklistItem[];
   checklistTotalCount: number;
@@ -34,15 +28,12 @@ export interface BotContextInput {
   checkins: Checkin[];
   streakStats: StreakStats;
   studyTotals: StudyTotals;
-  levelProgress: LevelProgress;
-  xpSummary: XpSummary;
   skills: SkillMastery[];
   decks: Deck[];
   dueCards: Flashcard[];
   learningLogs: LearningLogEntry[];
   errorLogs: ErrorLogEntry[];
   weeklyReview: WeeklyReview | null;
-  milestones: Milestone[];
   deadlines: Deadline[];
   coachMessages?: CoachMessage[];
   activeSessionId?: string;
@@ -180,40 +171,10 @@ export function buildConversationMemoryDigest(
   };
 }
 
-export interface SanitizedHabitContext {
-  name: string;
-  type: 'build' | 'avoid';
-  todayStatus: string | null;
-  streak: number;
-  bestStreak: number;
-}
-
-export function buildSanitizedHabitsForBot(
-  habits: Habit[],
-  habitStreaks: Record<string, HabitStreakStats>,
-  includePrivateHabits: boolean,
-): SanitizedHabitContext[] {
-  return habits
-    .filter((h) => h.active && (!h.is_private || includePrivateHabits))
-    .map((h) => {
-      const st = habitStreaks[h.id];
-      return {
-        name: h.is_private ? h.neutral_label || 'Private habit' : h.name,
-        type: h.type,
-        todayStatus: st?.todayStatus ?? null,
-        streak: st?.current ?? 0,
-        bestStreak: st?.best ?? 0,
-      };
-    });
-}
-
 export function buildBotContextSnapshot(input: BotContextInput) {
   const {
     mode,
     botProfile,
-    habits,
-    habitStreaks,
-    includePrivateHabits,
     tasks,
     checklist,
     checklistTotalCount,
@@ -221,15 +182,12 @@ export function buildBotContextSnapshot(input: BotContextInput) {
     checkins,
     streakStats,
     studyTotals,
-    levelProgress,
-    xpSummary,
     skills,
     decks,
     dueCards,
     learningLogs,
     errorLogs,
     weeklyReview,
-    milestones,
     deadlines,
     coachMessages = [],
     activeSessionId,
@@ -298,9 +256,6 @@ export function buildBotContextSnapshot(input: BotContextInput) {
     dueByDeck[title] = (dueByDeck[title] ?? 0) + 1;
   }
 
-  const sanitizedHabits = buildSanitizedHabitsForBot(habits, habitStreaks, includePrivateHabits);
-  const doneMilestones = milestones.filter((m) => m.done).length;
-
   const base = {
     mode,
     timeFlow,
@@ -317,12 +272,7 @@ export function buildBotContextSnapshot(input: BotContextInput) {
       whatToDo: botProfile.whatToDo,
       philosophy: botProfile.philosophy,
     },
-    gamification: {
-      level: levelProgress.level,
-      title: levelProgress.title,
-      skillXp: levelProgress.skillXp,
-      weeklyBalance: xpSummary.weeklyBalance,
-      lastWeekBalance: xpSummary.lastWeekBalance,
+    studyStats: {
       studyStreakCurrent: streakStats.current,
       studyStreakBest: streakStats.best,
       badDayMode: Boolean(todayCheckin?.bad_day),
@@ -333,14 +283,12 @@ export function buildBotContextSnapshot(input: BotContextInput) {
     },
     timelineLast14d,
     recentCompletedTasks,
-    privateHabitsIncluded: includePrivateHabits,
   };
 
   if (mode === 'coach') {
     return {
       ...base,
       openTasks,
-      habits: sanitizedHabits,
       dueFlashcardsCount: dueCards.length,
       recentLearned,
       recentRecall: learningLogs.slice(0, 8).map((l) => ({
@@ -365,13 +313,8 @@ export function buildBotContextSnapshot(input: BotContextInput) {
   if (mode === 'mentor') {
     return {
       ...base,
-      roadmap: {
-        completed: `${doneMilestones}/${milestones.length}`,
-        milestones: milestones.map((m) => ({ quarter: m.quarter, title: m.title, done: m.done })),
-      },
       skillMastery: skills.map((s) => ({ skill: s.skill, level: s.level })),
       latestWeeklyReview: weeklyReview?.content?.slice(0, 800) ?? '',
-      habits: sanitizedHabits,
       recentRecall: learningLogs.slice(0, 6).map((l) => ({
         date: l.date,
         topic: l.topic,

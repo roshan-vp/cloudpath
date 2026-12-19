@@ -201,89 +201,6 @@ export interface ToastItem {
   onAction?: () => void;
 }
 
-export type XpSource =
-  | 'focus'
-  | 'task'
-  | 'checklist'
-  | 'habit'
-  | 'avoid_clean'
-  | 'slip'
-  | 'review'
-  | 'flashcard'
-  | 'proof'
-  | 'bonus';
-
-export interface XpEvent {
-  id: string;
-  user_id?: string;
-  created_at: string;
-  source: XpSource;
-  ref_id: string | null;
-  points: number;
-  counts_toward_level: boolean;
-  note: string;
-}
-
-export type HabitType = 'build' | 'avoid';
-export type HabitLogStatus = 'done' | 'clean' | 'slip';
-
-export interface Habit {
-  id: string;
-  user_id?: string;
-  name: string;
-  type: HabitType;
-  icon: string;
-  penalty: number;
-  is_private: boolean;
-  neutral_label: string;
-  active: boolean;
-  position: number;
-  created_at: string;
-}
-
-export interface HabitLog {
-  id: string;
-  user_id?: string;
-  habit_id: string;
-  date: string;
-  status: HabitLogStatus;
-  created_at: string;
-}
-
-export interface XpTitleTier {
-  minLevel: number;
-  title: string;
-}
-
-export interface XpConfig {
-  focus25: number;
-  focus50: number;
-  checklistItem: number;
-  checklistAllBonus: number;
-  dailyDone: number;
-  streakBonusPerDay: number;
-  streakBonusCap: number;
-  taskLow: number;
-  taskMedium: number;
-  taskHigh: number;
-  flashcardEach: number;
-  flashcardQueueClear: number;
-  errorLogFix: number;
-  weeklyReview: number;
-  roadmapProof: number;
-  positiveHabit: number;
-  avoidClean: number;
-  weeklyFiveDaysBonus: number;
-  defaultAvoidPenalty: number;
-  dailyPenaltyCap: number;
-  bounceBackBonus: number;
-  dailyFocusCap: number;
-  dailyFlashcardXpCap: number;
-  dailyTaskCap: number;
-  taskMinAgeSeconds: number;
-  titles: XpTitleTier[];
-}
-
 export interface BotProfile {
   currentStage: string;
   learningSources: string;
@@ -300,7 +217,6 @@ export interface BotProfile {
 
 export interface UserSettings {
   user_id?: string;
-  xp_config: XpConfig;
   bot_profile: BotProfile;
   daily_checklist_items: string[];
   include_private_in_exports: boolean;
@@ -309,16 +225,6 @@ export interface UserSettings {
   whatsapp_phone: string;
   whatsapp_apikey: string;
   updated_at?: string;
-}
-
-export interface UserStats {
-  user_id?: string;
-  total_skill_xp: number;
-  level: number;
-  weekly_balance: number;
-  last_week_balance: number;
-  current_streak: number;
-  best_streak: number;
 }
 
 export type RecoveryCheckinStatus = 'clean' | 'slip';

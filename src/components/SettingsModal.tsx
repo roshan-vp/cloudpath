@@ -15,12 +15,8 @@ import {
 } from 'lucide-react';
 import { getEdgeFunctionErrorMessage, supabase } from '../lib/supabase';
 import { isValidWhatsAppConfig, normalizeCallMeBotPhone } from '../lib/whatsappAlerts';
-import {
-  DEFAULT_BOT_PROFILE,
-  DEFAULT_CHECKLIST_ITEMS,
-  DEFAULT_XP_CONFIG,
-} from '../lib/xpConfig';
-import type { BotProfile, CoachMode, UserSettings, XpConfig } from '../types';
+import { DEFAULT_BOT_PROFILE, DEFAULT_CHECKLIST_ITEMS } from '../lib/profileDefaults';
+import type { BotProfile, CoachMode, UserSettings } from '../types';
 
 interface Props {
   open: boolean;
@@ -35,7 +31,7 @@ interface Props {
   onExportTasksCsv: () => void;
 }
 
-type SettingsTab = 'profile' | 'checklist' | 'xp' | 'whatsapp' | 'backup';
+type SettingsTab = 'profile' | 'checklist' | 'whatsapp' | 'backup';
 
 export function SettingsModal({
   open,
@@ -51,10 +47,6 @@ export function SettingsModal({
   const [profile, setProfile] = useState<BotProfile>(settings.bot_profile);
   const [checklist, setChecklist] = useState<string[]>(settings.daily_checklist_items);
   const [newCheckItem, setNewCheckItem] = useState('');
-  const [xpCfg, setXpCfg] = useState<XpConfig>(settings.xp_config);
-  const [includePrivate, setIncludePrivate] = useState<boolean>(
-    settings.include_private_in_exports,
-  );
   const [whatsappEnabled, setWhatsappEnabled] = useState<boolean>(
     Boolean(settings.whatsapp_alerts_enabled),
   );
@@ -75,8 +67,6 @@ export function SettingsModal({
         ? settings.daily_checklist_items
         : DEFAULT_CHECKLIST_ITEMS,
     );
-    setXpCfg(settings.xp_config);
-    setIncludePrivate(settings.include_private_in_exports);
     setWhatsappEnabled(Boolean(settings.whatsapp_alerts_enabled));
     setWhatsappPhone(settings.whatsapp_phone ?? '');
     setWhatsappApikey(settings.whatsapp_apikey ?? '');
@@ -90,8 +80,6 @@ export function SettingsModal({
     await onSaveSettings({
       bot_profile: profile,
       daily_checklist_items: checklist.map((s) => s.trim()).filter(Boolean),
-      xp_config: xpCfg,
-      include_private_in_exports: includePrivate,
       whatsapp_alerts_enabled: whatsappEnabled,
       whatsapp_phone: whatsappPhone.trim() ? normalizeCallMeBotPhone(whatsappPhone) : '',
       whatsapp_apikey: whatsappApikey.trim(),
@@ -149,34 +137,6 @@ export function SettingsModal({
     }
   };
 
-  const updateXpField = (key: keyof XpConfig, val: number) => {
-    setXpCfg((prev) => ({ ...prev, [key]: val }));
-  };
-
-  const xpNumberFields: Array<{ key: keyof XpConfig; label: string; min: number; max: number }> = [
-    { key: 'focus25', label: 'Pomodoro 25m XP', min: 1, max: 200 },
-    { key: 'focus50', label: 'Pomodoro 50m XP', min: 1, max: 300 },
-    { key: 'checklistItem', label: 'Checklist item XP', min: 1, max: 50 },
-    { key: 'checklistAllBonus', label: 'All checklist bonus', min: 0, max: 100 },
-    { key: 'dailyDone', label: 'Mark today done XP', min: 1, max: 100 },
-    { key: 'streakBonusPerDay', label: 'Streak bonus / day', min: 0, max: 20 },
-    { key: 'streakBonusCap', label: 'Streak bonus cap', min: 0, max: 100 },
-    { key: 'taskLow', label: 'Low task XP', min: 1, max: 100 },
-    { key: 'taskMedium', label: 'Medium task XP', min: 1, max: 100 },
-    { key: 'taskHigh', label: 'High task XP', min: 1, max: 100 },
-    { key: 'flashcardEach', label: 'Flashcard each XP', min: 1, max: 10 },
-    { key: 'flashcardQueueClear', label: 'Flashcard queue clear', min: 0, max: 100 },
-    { key: 'errorLogFix', label: 'Error log w/ fix XP', min: 1, max: 100 },
-    { key: 'weeklyReview', label: 'Weekly review XP', min: 1, max: 200 },
-    { key: 'roadmapProof', label: 'Roadmap proof XP', min: 10, max: 500 },
-    { key: 'positiveHabit', label: 'Build habit XP', min: 1, max: 50 },
-    { key: 'avoidClean', label: 'Avoid clean day XP', min: 1, max: 50 },
-    { key: 'weeklyFiveDaysBonus', label: '5/7 days weekly bonus', min: 0, max: 200 },
-    { key: 'bounceBackBonus', label: 'Bounce-back (<2h) XP', min: 0, max: 50 },
-    { key: 'defaultAvoidPenalty', label: 'Default slip penalty', min: -20, max: -5 },
-    { key: 'dailyPenaltyCap', label: 'Daily penalty cap', min: -100, max: -10 },
-  ];
-
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/50 backdrop-blur-sm">
       <div
@@ -206,7 +166,6 @@ export function SettingsModal({
             [
               ['profile', 'Bot Profile'],
               ['checklist', 'Daily Checklist'],
-              ['xp', 'XP & Titles'],
               ['whatsapp', 'WhatsApp Alerts'],
               ['backup', 'Privacy & Backup'],
             ] as Array<[SettingsTab, string]>
@@ -301,7 +260,7 @@ export function SettingsModal({
                 <div className="rounded-2xl border border-[var(--line)] bg-[var(--gray)] p-3 space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <span className="mono-label text-[10px] text-[var(--mut)]">
-                      Live Context Preview (Private habits excluded unless opted in)
+                      Live Context Preview (Recovery excluded)
                     </span>
                     <div className="flex gap-1">
                       {(['coach', 'mentor', 'interview'] as CoachMode[]).map((m) => (
@@ -379,87 +338,6 @@ export function SettingsModal({
                   <Plus className="w-3.5 h-3.5" />
                   Add
                 </button>
-              </div>
-            </div>
-          )}
-
-          {tab === 'xp' && (
-            <div className="space-y-5">
-              <div className="flex items-center justify-between">
-                <p className="text-xs text-[var(--mut)]">
-                  Tune XP rewards, avoid penalties, and level titles. Server caps remain enforced.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setXpCfg(DEFAULT_XP_CONFIG)}
-                  className="mono-label text-[11px] text-[var(--mut)] hover:text-[var(--ink)] inline-flex items-center gap-1"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  Reset XP
-                </button>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                {xpNumberFields.map((field) => (
-                  <label
-                    key={field.key}
-                    className="rounded-xl bg-[var(--gray)] border border-[var(--line)] p-2.5 text-xs space-y-1"
-                  >
-                    <span className="text-[var(--mut)] block truncate">{field.label}</span>
-                    <input
-                      type="number"
-                      min={field.min}
-                      max={field.max}
-                      value={xpCfg[field.key] as number}
-                      onChange={(e) => updateXpField(field.key, Number(e.target.value))}
-                      className="w-full px-2.5 py-1 rounded-lg border border-[var(--line)] bg-[var(--bg)] font-mono text-sm"
-                    />
-                  </label>
-                ))}
-              </div>
-
-              <div className="space-y-2">
-                <span className="mono-label text-[11px] text-[var(--mut)] block">
-                  Level Titles (100 × N^1.5 curve)
-                </span>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {xpCfg.titles.map((tier, idx) => (
-                    <div
-                      key={idx}
-                      className="flex items-center gap-2 rounded-xl bg-[var(--gray)] border border-[var(--line)] p-2 text-xs"
-                    >
-                      <span className="text-[var(--mut)]">Lv.</span>
-                      <input
-                        type="number"
-                        min={1}
-                        value={tier.minLevel}
-                        onChange={(e) => {
-                          const nextVal = Math.max(1, Number(e.target.value) || 1);
-                          setXpCfg((prev) => ({
-                            ...prev,
-                            titles: prev.titles.map((t, i) =>
-                              i === idx ? { ...t, minLevel: nextVal } : t,
-                            ),
-                          }));
-                        }}
-                        className="w-16 px-2 py-1 rounded-lg border border-[var(--line)] bg-[var(--bg)] font-mono"
-                      />
-                      <input
-                        type="text"
-                        value={tier.title}
-                        onChange={(e) =>
-                          setXpCfg((prev) => ({
-                            ...prev,
-                            titles: prev.titles.map((t, i) =>
-                              i === idx ? { ...t, title: e.target.value } : t,
-                            ),
-                          }))
-                        }
-                        className="flex-1 px-2 py-1 rounded-lg border border-[var(--line)] bg-[var(--bg)]"
-                      />
-                    </div>
-                  ))}
-                </div>
               </div>
             </div>
           )}
@@ -599,31 +477,13 @@ export function SettingsModal({
               </div>
 
               <div className="rounded-2xl bg-[#d6ff4d]/20 border border-[#d6ff4d]/50 p-4 text-xs space-y-1">
-                <span className="mono-label font-semibold block">Honesty & Fairness Note</span>
+                <span className="mono-label font-semibold block">Honesty &amp; Consistency Note</span>
                 <p className="text-[var(--ink)] leading-relaxed">
-                  This XP and habit system is self-reported—it works only if you’re honest with
-                  yourself. Slips never erase Skill XP or lower your level; log them honestly and
-                  use the 2-hour Bounce-back bonus to rebuild momentum.
+                  Progress here is measured by real shipped work, focus sessions, and honest daily
+                  check-ins—not artificial points. Log slips honestly and do one small 10-minute step
+                  to reset momentum.
                 </p>
               </div>
-
-              <label className="rounded-2xl bg-[var(--gray)] border border-[var(--line)] p-4 text-xs flex items-start gap-2.5 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={includePrivate}
-                  onChange={(e) => setIncludePrivate(e.target.checked)}
-                  className="mt-0.5"
-                />
-                <span>
-                  <strong className="block text-sm font-medium">
-                    Include private habits in AI coach and exports
-                  </strong>
-                  <span className="text-[var(--mut)]">
-                    Off by default. When off, habits marked Private are never sent to AI prompts
-                    or JSON backups.
-                  </span>
-                </span>
-              </label>
 
               <div className="rounded-2xl bg-amber-500/10 border border-amber-500/30 p-4 text-xs space-y-1.5">
                 <div className="flex items-center gap-1.5 font-semibold text-amber-800 dark:text-amber-300">

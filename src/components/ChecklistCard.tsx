@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight, Sparkles } from 'lucide-react';
-import { DEFAULT_CHECKLIST_ITEMS } from '../lib/xpConfig';
+import { DEFAULT_CHECKLIST_ITEMS } from '../lib/profileDefaults';
 import type { Checkin, DailyChecklistItem } from '../types';
 
 interface ChecklistCardProps {

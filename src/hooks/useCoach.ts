@@ -1,14 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { buildConversationMemoryDigest, buildSanitizedHabitsForBot, buildTimeFlowContext } from '../lib/botContext';
+import { buildConversationMemoryDigest, buildTimeFlowContext } from '../lib/botContext';
 import { getKolkataDateStr } from '../lib/recovery';
 import { getEdgeFunctionErrorMessage, supabase } from '../lib/supabase';
-import type { HabitStreakStats } from '../lib/xp';
 import type {
   BotProfile,
   CoachMessage,
   CoachMode,
   DailyBriefing,
-  Habit,
   ProposedAction,
   ToastItem,
 } from '../types';
@@ -23,9 +21,6 @@ function newSessionId(): string {
 
 export interface CoachContextPayload {
   botProfile?: BotProfile;
-  habits?: Habit[];
-  habitStreaks?: Record<string, HabitStreakStats>;
-  includePrivateHabits?: boolean;
   checklistTotalCount?: number;
 }
 
@@ -77,25 +72,16 @@ export function useCoach(
   }, [userId, todayStr]);
 
   const buildSanitizedContext = useCallback(() => {
-    const visibleHabits = buildSanitizedHabitsForBot(
-      contextPayload.habits ?? [],
-      contextPayload.habitStreaks ?? {},
-      Boolean(contextPayload.includePrivateHabits),
-    );
     const timeFlow = buildTimeFlowContext();
     const memory = buildConversationMemoryDigest(messages, sessionId);
     return {
       botProfile: contextPayload.botProfile,
-      habits: visibleHabits,
       checklistTotalCount: contextPayload.checklistTotalCount ?? 5,
       timeFlow,
       priorSessionsMemory: memory.priorSessions,
     };
   }, [
     contextPayload.botProfile,
-    contextPayload.habits,
-    contextPayload.habitStreaks,
-    contextPayload.includePrivateHabits,
     contextPayload.checklistTotalCount,
     messages,
     sessionId,

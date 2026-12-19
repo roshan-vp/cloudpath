@@ -7,7 +7,6 @@ import type {
   CoachMessage,
   CoachMode,
   Deck,
-  Habit,
   ProposedAction,
   SkillMastery,
   Task,
@@ -32,10 +31,8 @@ interface CoachDrawerProps {
   dueCardsCount: number;
   streakCurrent: number;
   badDayActive: boolean;
-  habits: Habit[];
   skills: SkillMastery[];
   decks: Deck[];
-  includePrivateHabits: boolean;
   botContextPreview: ReturnType<typeof buildBotContextSnapshot>;
   onOpenSettings: () => void;
   onSendMessage: (text: string) => Promise<void>;
@@ -257,10 +254,8 @@ export function CoachDrawer({
   dueCardsCount,
   streakCurrent,
   badDayActive,
-  habits,
   skills,
   decks,
-  includePrivateHabits,
   botContextPreview,
   onOpenSettings,
   onSendMessage,
@@ -282,23 +277,10 @@ export function CoachDrawer({
         dueCardsCount,
         streakCurrent,
         badDayActive,
-        habits,
-        includePrivateHabits,
         skills,
         decks,
       }),
-    [
-      botProfile,
-      mode,
-      openTasks,
-      dueCardsCount,
-      streakCurrent,
-      badDayActive,
-      habits,
-      includePrivateHabits,
-      skills,
-      decks,
-    ],
+    [botProfile, mode, openTasks, dueCardsCount, streakCurrent, badDayActive, skills, decks],
   );
 
   useEffect(() => {

@@ -5,37 +5,10 @@ import {
   buildTimeFlowContext,
 } from './botContext';
 import { buildDynamicBotPrompts } from './botPrompts';
-import { DEFAULT_BOT_PROFILE, normalizeBotProfile } from './xpConfig';
-import type { CoachMessage, Habit, SkillMastery } from '../types';
+import { DEFAULT_BOT_PROFILE, normalizeBotProfile } from './profileDefaults';
+import type { CoachMessage, SkillMastery } from '../types';
 
 describe('bot context and dynamic prompts', () => {
-  const habits: Habit[] = [
-    {
-      id: 'h1',
-      name: 'Gym',
-      type: 'build',
-      icon: 'dumbbell',
-      penalty: -10,
-      is_private: false,
-      neutral_label: 'Personal habit',
-      active: true,
-      position: 0,
-      created_at: '',
-    },
-    {
-      id: 'h2',
-      name: 'Secret Trigger',
-      type: 'avoid',
-      icon: 'lock',
-      penalty: -15,
-      is_private: true,
-      neutral_label: 'Private boundary',
-      active: true,
-      position: 1,
-      created_at: '',
-    },
-  ];
-
   const skills: SkillMastery[] = [
     { id: 's1', skill: 'Terraform', level: 'seen', updated_at: '' },
     { id: 's2', skill: 'Linux', level: 'can_do_alone', updated_at: '' },
@@ -47,11 +20,9 @@ describe('bot context and dynamic prompts', () => {
     expect(prof.learningSources).toBe(DEFAULT_BOT_PROFILE.learningSources);
   });
 
-  it('excludes private habits unless explicitly enabled and tailors snapshot by mode', () => {
+  it('tailors context snapshot cleanly by mode', () => {
     const baseInput = {
       botProfile: DEFAULT_BOT_PROFILE,
-      habits,
-      habitStreaks: {},
       tasks: [],
       checklist: [],
       checklistTotalCount: 5,
@@ -76,28 +47,6 @@ describe('bot context and dynamic prompts', () => {
         byTaskSeconds: {},
         byDayMinutes: {},
       },
-      levelProgress: {
-        level: 2,
-        title: 'Beginner',
-        skillXp: 300,
-        currentLevelXp: 283,
-        nextLevelXp: 520,
-        xpIntoLevel: 17,
-        xpNeededForNext: 237,
-        progressPct: 7,
-      },
-      xpSummary: {
-        skillXp: 300,
-        weeklyBalance: 45,
-        lastWeekBalance: 20,
-        todayPenaltyTotal: 0,
-        focusCountToday: 1,
-        taskCountToday: 0,
-        flashcardXpToday: 0,
-        recentSlipAt: null,
-        last7Days: [],
-        byCategory: [],
-      },
       skills,
       decks: [{ id: 'd1', title: 'AWS IAM', description: '', created_at: '' }],
       dueCards: [
@@ -117,30 +66,20 @@ describe('bot context and dynamic prompts', () => {
       learningLogs: [],
       errorLogs: [],
       weeklyReview: { id: 'w1', week_start: '2026-12-14', content: 'Good week' },
-      milestones: [],
       deadlines: [],
     };
 
     const coachCtx = buildBotContextSnapshot({
       ...baseInput,
       mode: 'coach',
-      includePrivateHabits: false,
-    }) as { habits: Array<{ name: string }> };
+    }) as { studyStats: { studyStreakCurrent: number; studyMinutesToday: number } };
 
-    expect(coachCtx.habits.map((h) => h.name)).toEqual(['Gym']);
-
-    const coachWithPrivate = buildBotContextSnapshot({
-      ...baseInput,
-      mode: 'coach',
-      includePrivateHabits: true,
-    }) as { habits: Array<{ name: string }> };
-
-    expect(coachWithPrivate.habits.map((h) => h.name)).toEqual(['Gym', 'Private boundary']);
+    expect(coachCtx.studyStats.studyStreakCurrent).toBe(3);
+    expect(coachCtx.studyStats.studyMinutesToday).toBe(25);
 
     const interviewCtx = buildBotContextSnapshot({
       ...baseInput,
       mode: 'interview',
-      includePrivateHabits: false,
     }) as { dueFlashcardDecks: Array<{ deck: string; due: number }> };
 
     expect(interviewCtx.dueFlashcardDecks).toEqual([{ deck: 'AWS IAM', due: 1 }]);
@@ -158,8 +97,6 @@ describe('bot context and dynamic prompts', () => {
       dueCardsCount: 2,
       streakCurrent: 4,
       badDayActive: false,
-      habits,
-      includePrivateHabits: false,
       skills,
       decks: [{ id: 'd1', title: 'VPC Networking', description: '', created_at: '' }],
     });

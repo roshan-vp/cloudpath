@@ -4,22 +4,18 @@ import { CoachDrawer } from './components/CoachDrawer';
 import { DailyBriefingCard } from './components/DailyBriefingCard';
 import { DoThisNowCard } from './components/DoThisNowCard';
 import { FocusTimerCard, type ExternalFocusTrigger } from './components/FocusTimerCard';
-import { HabitsCard } from './components/HabitsCard';
 import { HeroHeader, type AppTab } from './components/HeroHeader';
 import { LearningLabSection } from './components/LearningLabSection';
 import { LoginPage } from './components/LoginPage';
 import { AppBootSkeleton } from './components/MotionPrimitives';
 import { RecoverySection } from './components/RecoverySection';
-import { RoadmapSection } from './components/RoadmapSection';
 import { SettingsModal } from './components/SettingsModal';
 import { StreakCard } from './components/StreakCard';
 import { TasksBoard } from './components/TasksBoard';
 import { ToastContainer } from './components/ToastContainer';
 import { WeeklyReviewSection } from './components/WeeklyReviewSection';
-import { XpHistorySection } from './components/XpHistorySection';
 import { useAuth } from './hooks/useAuth';
 import { useCoach } from './hooks/useCoach';
-import { useGamification } from './hooks/useGamification';
 import { useLearningLab } from './hooks/useLearningLab';
 import { useRecovery } from './hooks/useRecovery';
 import { useTasks } from './hooks/useTasks';
@@ -28,7 +24,7 @@ import { useToast } from './hooks/useToast';
 import { useTracker } from './hooks/useTracker';
 import { useUserSettings } from './hooks/useUserSettings';
 import { buildBotContextSnapshot } from './lib/botContext';
-import { addDaysStr, formatLocalDate } from './lib/dates';
+import { formatLocalDate } from './lib/dates';
 import {
   buildTaskDeadlineDefault,
   linkDeadlineToTask,
@@ -77,16 +73,12 @@ export default function App() {
 
   const userId = user?.id;
   const userSettings = useUserSettings(userId, showToast);
-  const gamification = useGamification(userId, userSettings.xpConfig, showToast);
   const tasksApi = useTasks(userId, showToast);
   const tracker = useTracker(userId, showToast, userSettings.streakShieldsUsed);
   const learning = useLearningLab(userId, showToast);
   const recovery = useRecovery(userId, showToast);
   const coach = useCoach(userId, showToast, {
     botProfile: userSettings.botProfile,
-    habits: gamification.habits,
-    habitStreaks: gamification.habitStreaks,
-    includePrivateHabits: userSettings.includePrivateInExports,
     checklistTotalCount: userSettings.checklistItems.length,
   });
 
@@ -95,9 +87,6 @@ export default function App() {
       buildBotContextSnapshot({
         mode: targetMode,
         botProfile: userSettings.botProfile,
-        habits: gamification.habits,
-        habitStreaks: gamification.habitStreaks,
-        includePrivateHabits: userSettings.includePrivateInExports,
         tasks: tasksApi.tasks,
         checklist: tracker.checklist,
         checklistTotalCount: userSettings.checklistItems.length,
@@ -105,27 +94,19 @@ export default function App() {
         checkins: tracker.checkins,
         streakStats: tracker.streakStats,
         studyTotals: tracker.studyTotals,
-        levelProgress: gamification.levelProgress,
-        xpSummary: gamification.xpSummary,
         skills: learning.skills,
         decks: learning.decks,
         dueCards: learning.dueCards,
         learningLogs: learning.learningLogs,
         errorLogs: learning.errorLogs,
         weeklyReview: tracker.weeklyReview,
-        milestones: tracker.milestones,
         deadlines: tracker.deadlines,
         coachMessages: coach.allMessages,
         activeSessionId: coach.sessionId,
       }),
     [
       userSettings.botProfile,
-      userSettings.includePrivateInExports,
       userSettings.checklistItems.length,
-      gamification.habits,
-      gamification.habitStreaks,
-      gamification.levelProgress,
-      gamification.xpSummary,
       tasksApi.tasks,
       tracker.checklist,
       tracker.todayCheckin,
@@ -133,7 +114,6 @@ export default function App() {
       tracker.streakStats,
       tracker.studyTotals,
       tracker.weeklyReview,
-      tracker.milestones,
       tracker.deadlines,
       learning.skills,
       learning.decks,
@@ -146,62 +126,14 @@ export default function App() {
   );
 
   const handleToggleTodayDone = useCallback(async () => {
-    const nextDone = await tracker.toggleTodayDone();
-    const refId = `daily_done:${tracker.todayStr}`;
-    if (nextDone) {
-      const nextStreak = tracker.streakStats.checkedToday
-        ? tracker.streakStats.current
-        : tracker.streakStats.current + 1;
-      await gamification.awardXp('bonus', refId, 'Daily study check-in', {
-        kind: 'daily_done',
-        streakDays: nextStreak,
-      });
-
-      const weekEnd = addDaysStr(tracker.weekStartStr, 6);
-      const doneThisWeek = new Set(
-        tracker.checkins
-          .filter((c) => c.done && c.date >= tracker.weekStartStr && c.date <= weekEnd)
-          .map((c) => c.date),
-      );
-      doneThisWeek.add(tracker.todayStr);
-      if (doneThisWeek.size >= 5) {
-        await gamification.awardXp(
-          'bonus',
-          `weekly_5of7:${tracker.weekStartStr}`,
-          '5/7 days studied weekly bonus',
-          { kind: 'weekly_5of7' },
-        );
-      }
-    } else {
-      await gamification.revokeXp('bonus', refId, 'Daily study check-in');
-    }
-  }, [tracker, gamification]);
+    await tracker.toggleTodayDone();
+  }, [tracker]);
 
   const handleToggleChecklistItem = useCallback(
     async (itemIndex: number) => {
-      const res = await tracker.toggleChecklistItem(itemIndex);
-      if (!res) return;
-      const itemRef = `${tracker.todayStr}:${itemIndex}`;
-      const allRef = `checklist_all:${tracker.todayStr}`;
-
-      if (res.nextDone) {
-        await gamification.awardXp('checklist', itemRef, 'Checklist item');
-        const doneIndices = new Set(
-          tracker.checklist.filter((c) => c.done).map((c) => c.item_index),
-        );
-        doneIndices.add(itemIndex);
-        const totalItems = userSettings.checklistItems.length;
-        if (totalItems > 0 && Array.from({ length: totalItems }, (_, i) => i).every((i) => doneIndices.has(i))) {
-          await gamification.awardXp('bonus', allRef, 'All checklist items bonus', {
-            kind: 'checklist_all',
-          });
-        }
-      } else {
-        await gamification.revokeXp('checklist', itemRef, 'Checklist item');
-        await gamification.revokeXp('bonus', allRef);
-      }
+      await tracker.toggleChecklistItem(itemIndex);
     },
-    [tracker, gamification, userSettings.checklistItems.length],
+    [tracker],
   );
 
   const handleSessionComplete = useCallback(
@@ -213,121 +145,53 @@ export default function App() {
       effortBucket?: EffortBucket;
     }) => {
       const saved = await tracker.addFocusSession(params);
-      if (saved) {
-        if (params.effortBucket) {
-          updateExecutionState((prev) => ({
-            ...prev,
-            sessionBuckets: {
-              ...prev.sessionBuckets,
-              [saved.id]: params.effortBucket!,
-            },
-          }));
-        }
-        const mins = Math.round(
-          saved.duration_seconds > 0 ? saved.duration_seconds / 60 : saved.minutes,
-        );
-        await gamification.awardXp(
-          'focus',
-          saved.id,
-          `${saved.source === 'pomodoro' ? 'Focus session' : 'Stopwatch'} (${mins}m)`,
-          { minutes: mins },
-        );
+      if (saved && params.effortBucket) {
+        updateExecutionState((prev) => ({
+          ...prev,
+          sessionBuckets: {
+            ...prev.sessionBuckets,
+            [saved.id]: params.effortBucket!,
+          },
+        }));
       }
       return saved;
     },
-    [tracker, gamification, updateExecutionState],
+    [tracker, updateExecutionState],
   );
 
   const handleToggleTaskComplete = useCallback(
     async (id: string) => {
-      const res = await tasksApi.toggleComplete(id);
-      if (!res) return;
-      if (res.nextDone) {
-        await gamification.awardXp('task', res.task.id, `Task: ${res.task.title}`);
-      } else {
-        await gamification.revokeXp('task', res.task.id, res.task.title);
-      }
+      await tasksApi.toggleComplete(id);
     },
-    [tasksApi, gamification],
+    [tasksApi],
   );
 
   const handleSetTaskStatus = useCallback(
     async (id: string, status: 'todo' | 'doing' | 'done') => {
-      const res = await tasksApi.setTaskStatus(id, status);
-      if (!res) return;
-      if (res.nextStatus === 'done' && res.prevStatus !== 'done') {
-        await gamification.awardXp('task', res.task.id, `Task: ${res.task.title}`);
-      } else if (res.prevStatus === 'done' && res.nextStatus !== 'done') {
-        await gamification.revokeXp('task', res.task.id, res.task.title);
-      }
+      await tasksApi.setTaskStatus(id, status);
     },
-    [tasksApi, gamification],
+    [tasksApi],
   );
 
   const handleReviewCard = useCallback(
     async (card: Flashcard, rating: ReviewRating, confidence: ConfidenceLevel) => {
-      const wasLastDue =
-        learning.dueCards.length === 1 && learning.dueCards[0]?.id === card.id;
       await learning.reviewCard(card, rating, confidence);
-      await gamification.awardXp('flashcard', `${card.id}:${Date.now()}`, 'Flashcard review');
-      if (wasLastDue) {
-        await gamification.awardXp(
-          'bonus',
-          `flashcard_queue:${tracker.todayStr}`,
-          'Cleared daily flashcard queue',
-          { kind: 'flashcard_queue' },
-        );
-      }
     },
-    [learning, gamification, tracker.todayStr],
+    [learning],
   );
 
   const handleAddErrorLog = useCallback(
     async (input: { topic: string; what_happened: string; why: string; fix: string }) => {
-      const saved = await learning.addErrorLog(input);
-      if (saved && saved.fix.trim().length > 0) {
-        await gamification.awardXp(
-          'review',
-          `error_fix:${saved.id}`,
-          `Error log fix: ${saved.topic}`,
-          { kind: 'error_fix' },
-        );
-      }
-      return saved;
+      return await learning.addErrorLog(input);
     },
-    [learning, gamification],
+    [learning],
   );
 
   const handleSaveWeeklyReview = useCallback(
     async (content: string) => {
-      const ok = await tracker.saveWeeklyReview(content);
-      if (ok && content.trim().length >= 10) {
-        await gamification.awardXp(
-          'review',
-          `weekly_review:${tracker.weekStartStr}`,
-          'Weekly review written',
-          { kind: 'weekly_review' },
-        );
-      }
+      await tracker.saveWeeklyReview(content);
     },
-    [tracker, gamification],
-  );
-
-  const handleToggleMilestone = useCallback(
-    async (id: string) => {
-      const res = await tracker.toggleMilestone(id);
-      if (!res) return;
-      if (res.nextDone) {
-        await gamification.awardXp(
-          'proof',
-          res.milestone.id,
-          `Roadmap proof: ${res.milestone.title}`,
-        );
-      } else {
-        await gamification.revokeXp('proof', res.milestone.id, res.milestone.title);
-      }
-    },
-    [tracker, gamification],
+    [tracker],
   );
 
   useEffect(() => {
@@ -426,11 +290,7 @@ export default function App() {
         <HeroHeader
           activeTab={activeTab}
           onSelectTab={setActiveTab}
-          levelProgress={gamification.levelProgress}
-          weeklyBalance={gamification.xpSummary.weeklyBalance}
           botProfile={userSettings.botProfile}
-          levelUpBanner={gamification.levelUpBanner}
-          onDismissLevelUp={gamification.dismissLevelUp}
           theme={theme}
           onToggleTheme={toggleTheme}
           onOpenCoach={() => setCoachOpen(true)}
@@ -519,22 +379,6 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Build & Avoid Habits */}
-              <HabitsCard
-                habits={gamification.habits}
-                habitStreaks={gamification.habitStreaks}
-                xpConfig={userSettings.xpConfig}
-                todayPenaltyTotal={gamification.xpSummary.todayPenaltyTotal}
-                recentSlipAt={gamification.xpSummary.recentSlipAt}
-                badDayActive={Boolean(tracker.todayCheckin?.bad_day)}
-                migrationMissing={gamification.migrationMissing}
-                onToggleBuild={gamification.toggleBuildHabit}
-                onToggleAvoidClean={gamification.toggleAvoidClean}
-                onLogSlip={gamification.logAvoidSlip}
-                onCreateHabit={gamification.createHabit}
-                onDeleteHabit={gamification.deleteHabit}
-              />
-
               {/* Editable To-Do List */}
               <TasksBoard
                 tasks={
@@ -588,31 +432,8 @@ export default function App() {
               studyTotals={tracker.studyTotals}
               focusSessions={tracker.focusSessions}
               executionState={executionState}
-              onUpdateExecutionState={updateExecutionState}
               onSaveWeeklyReview={handleSaveWeeklyReview}
-              levelProgress={gamification.levelProgress}
-              xpSummary={gamification.xpSummary}
               studyStreak={tracker.streakStats}
-              habits={gamification.habits}
-              habitStreaks={gamification.habitStreaks}
-            />
-          )}
-
-          {activeTab === 'roadmap' && (
-            <RoadmapSection
-              milestones={tracker.milestones}
-              onToggleMilestone={handleToggleMilestone}
-              executionState={executionState}
-              onUpdateExecutionState={updateExecutionState}
-            />
-          )}
-
-          {activeTab === 'xp' && (
-            <XpHistorySection
-              events={gamification.xpEvents}
-              levelProgress={gamification.levelProgress}
-              xpSummary={gamification.xpSummary}
-              onUndoLast={gamification.undoLastXpEvent}
             />
           )}
 
@@ -763,10 +584,8 @@ export default function App() {
         dueCardsCount={learning.dueCards.length}
         streakCurrent={tracker.streakStats.current}
         badDayActive={Boolean(tracker.todayCheckin?.bad_day)}
-        habits={gamification.habits}
         skills={learning.skills}
         decks={learning.decks}
-        includePrivateHabits={userSettings.includePrivateInExports}
         botContextPreview={getBotContextPreview(coach.mode)}
         onOpenSettings={() => {
           setCoachOpen(false);
@@ -788,25 +607,17 @@ export default function App() {
         onSaveSettings={userSettings.saveSettings}
         onExportTasksCsv={() => exportTasksCsv(tasksApi.tasks, todayStr)}
         onExportJson={() => {
-          const allowedHabits = gamification.habits.filter(
-            (h) => !h.is_private || userSettings.includePrivateInExports,
-          );
-          const allowedHabitIds = new Set(allowedHabits.map((h) => h.id));
           exportBackupJson(
             {
               tasks: tasksApi.tasks,
               checkins: tracker.checkins,
               focus_sessions: tracker.focusSessions,
-              milestones: tracker.milestones,
               deadlines: tracker.deadlines,
               decks: learning.decks,
               cards: learning.cards,
               learning_log: learning.learningLogs,
               error_logs: learning.errorLogs,
               skill_mastery: learning.skills,
-              habits: allowedHabits,
-              habit_logs: gamification.habitLogs.filter((l) => allowedHabitIds.has(l.habit_id)),
-              xp_events: gamification.xpEvents,
             },
             todayStr,
           );

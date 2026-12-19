@@ -40,17 +40,15 @@ export function BotContextWindow({
 
   if (!open) return null;
 
-  const { timeFlow, memory, profile, gamification, timelineLast14d, recentCompletedTasks } =
+  const { timeFlow, memory, profile, studyStats, timelineLast14d, recentCompletedTasks } =
     contextSnapshot;
   const openTasks = 'openTasks' in contextSnapshot ? contextSnapshot.openTasks : [];
-  const habits = 'habits' in contextSnapshot ? contextSnapshot.habits : [];
   const recentLearned = 'recentLearned' in contextSnapshot ? contextSnapshot.recentLearned : [];
   const recentRecall = 'recentRecall' in contextSnapshot ? contextSnapshot.recentRecall : [];
   const recentErrors = 'recentErrors' in contextSnapshot ? contextSnapshot.recentErrors : [];
   const skillMastery = 'skillMastery' in contextSnapshot ? contextSnapshot.skillMastery : [];
   const dueDecks =
     'dueFlashcardDecks' in contextSnapshot ? contextSnapshot.dueFlashcardDecks : [];
-  const roadmap = 'roadmap' in contextSnapshot ? contextSnapshot.roadmap : null;
   const latestWeeklyReview =
     'latestWeeklyReview' in contextSnapshot ? contextSnapshot.latestWeeklyReview : '';
 
@@ -262,7 +260,7 @@ export function BotContextWindow({
                       14-Day Chronological Timeline
                     </span>
                     <span className="text-xs font-mono text-[var(--mut)]">
-                      Lv.{gamification.level} · {gamification.studyStreakCurrent}d streak
+                      {studyStats.studyStreakCurrent}d streak · {studyStats.studyMinutesToday}m today
                     </span>
                   </div>
                   {timelineLast14d.length === 0 ? (
@@ -302,10 +300,10 @@ export function BotContextWindow({
                 </div>
 
                 <div className="rounded-2xl p-4 bg-[var(--gray)] border border-[var(--line)] space-y-3">
-                  <span className="mono-label text-[var(--mut)] inline-flex items-center gap-1.5">
-                    <Layers className="w-3.5 h-3.5 text-[#d6ff4d]" aria-hidden="true" />
-                    Tasks & Habits Snapshot
-                  </span>
+                    <span className="mono-label text-[var(--mut)] inline-flex items-center gap-1.5">
+                      <Layers className="w-3.5 h-3.5 text-[#d6ff4d]" aria-hidden="true" />
+                      Tasks Snapshot
+                    </span>
                   <div className="space-y-2 text-xs">
                     {openTasks.length > 0 && (
                       <div>
@@ -348,19 +346,6 @@ export function BotContextWindow({
                         </ul>
                       </div>
                     )}
-
-                    {habits.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5 pt-1">
-                        {habits.map((h) => (
-                          <span
-                            key={h.name}
-                            className="px-2 py-0.5 rounded-full bg-[var(--bg)] border border-[var(--line)] text-[11px]"
-                          >
-                            {h.name} · {h.streak}d ({h.todayStatus ?? 'pending'})
-                          </span>
-                        ))}
-                      </div>
-                    )}
                   </div>
                 </div>
               </div>
@@ -371,7 +356,6 @@ export function BotContextWindow({
                 recentErrors.length > 0 ||
                 skillMastery.length > 0 ||
                 dueDecks.length > 0 ||
-                roadmap ||
                 latestWeeklyReview) && (
                 <div className="rounded-2xl p-4 bg-[var(--gray)] border border-[var(--line)] space-y-2.5 text-xs">
                   <span className="mono-label text-[var(--mut)] block">
@@ -415,20 +399,6 @@ export function BotContextWindow({
                             </li>
                           ))}
                         </ul>
-                      </div>
-                    )}
-                    {roadmap && (
-                      <div className="rounded-xl p-3 bg-[var(--bg)] border border-[var(--line)]">
-                        <p className="mono-label text-[10px] text-[var(--mut)] mb-1">
-                          Roadmap Proofs ({roadmap.completed})
-                        </p>
-                        <p className="text-[var(--ink)]">
-                          {roadmap.milestones
-                            .filter((m) => !m.done)
-                            .slice(0, 3)
-                            .map((m) => `${m.quarter}: ${m.title}`)
-                            .join(' · ') || 'All milestones checked!'}
-                        </p>
                       </div>
                     )}
                   </div>

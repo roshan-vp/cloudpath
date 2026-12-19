@@ -1,23 +1,18 @@
-import { LogOut, Moon, Settings, Sparkles, Sun, Trophy } from 'lucide-react';
+import { LogOut, Moon, Settings, Sparkles, Sun } from 'lucide-react';
 import type { CreateTaskInput } from '../hooks/useTasks';
 import type { DeadlineTaskLinks } from '../lib/deadlineLinks';
 import type { DirectionTrack } from '../lib/executionPlan';
-import type { LevelProgress } from '../lib/xp';
 import type { BotProfile, Deadline, SkillMastery, Task } from '../types';
 import { LiveClockDeadlines } from './LiveClockDeadlines';
 import { GlidingTabs, useMagnetic } from './MotionPrimitives';
 
-export type ActiveTab = 'today' | 'learning' | 'review' | 'roadmap' | 'xp' | 'recovery';
+export type ActiveTab = 'today' | 'learning' | 'review' | 'recovery';
 export type AppTab = ActiveTab;
 
 interface HeroHeaderProps {
   activeTab: ActiveTab;
   onSelectTab: (tab: ActiveTab) => void;
-  levelProgress: LevelProgress;
-  weeklyBalance: number;
   botProfile: BotProfile;
-  levelUpBanner: { level: number; title: string } | null;
-  onDismissLevelUp: () => void;
   skills: SkillMastery[];
   deadlines: Deadline[];
   tasks?: Task[];
@@ -41,19 +36,13 @@ const TABS: Array<{ id: ActiveTab; label: string }> = [
   { id: 'today', label: 'Today & Tasks' },
   { id: 'learning', label: 'Learning Lab' },
   { id: 'review', label: 'Review & Stats' },
-  { id: 'roadmap', label: '90-Day Plan' },
-  { id: 'xp', label: 'XP & History' },
   { id: 'recovery', label: 'Recovery' },
 ];
 
 export function HeroHeader({
   activeTab,
   onSelectTab,
-  levelProgress,
-  weeklyBalance,
   botProfile,
-  levelUpBanner,
-  onDismissLevelUp,
   skills,
   deadlines,
   tasks,
@@ -160,64 +149,16 @@ export function HeroHeader({
             </button>
           </div>
         </nav>
-
-        {/* Compact Level, Skill XP & Weekly Balance Bar */}
-        <div className="mt-3.5 rounded-2xl bg-[#04286e]/45 border border-white/20 px-3.5 py-2.5 backdrop-blur-sm">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#d6ff4d] text-[#0b0d12] mono-label font-semibold">
-                <Trophy className="w-3 h-3" />
-                Lv.{levelProgress.level} · {levelProgress.title}
-              </span>
-              <span className="font-mono text-white/95 font-medium">
-                {levelProgress.skillXp} Skill XP
-              </span>
-            </div>
-            <div className="flex items-center gap-3 text-xs">
-              <span className="mono-label text-[#e6f2ff]">
-                Week balance: {weeklyBalance >= 0 ? '+' : ''}
-                {weeklyBalance}
-              </span>
-              <span className="hidden sm:inline font-mono text-white/85">
-                {levelProgress.xpIntoLevel}/{levelProgress.xpNeededForNext} XP ({levelProgress.progressPct}%)
-              </span>
-            </div>
-          </div>
-          <div className="mt-2 h-1.5 rounded-full bg-white/20 overflow-hidden">
-            <div
-              className="h-full rounded-full bg-[#d6ff4d] transition-all duration-300 motion-reduce:transition-none"
-              style={{ width: `${levelProgress.progressPct}%` }}
-            />
-          </div>
-        </div>
-
-        {levelUpBanner && (
-          <div
-            role="status"
-            className="max-w-md mx-auto mt-3 rounded-2xl bg-[#d6ff4d] text-[#0b0d12] px-4 py-2 text-xs font-semibold flex items-center justify-between gap-2 shadow-xl animate-bounce motion-reduce:animate-none"
-          >
-            <span>
-              Level Up! You reached Level {levelUpBanner.level} — {levelUpBanner.title}
-            </span>
-            <button
-              type="button"
-              onClick={onDismissLevelUp}
-              className="px-2 py-0.5 rounded-full bg-[#0b0d12] text-[#d6ff4d] mono-label text-[10px]"
-            >
-              Nice
-            </button>
-          </div>
-        )}
       </header>
 
-      {/* Primary Section Tabs with gliding indicator pill */}
-      <div className="mt-3 flex justify-center">
+      {/* Sticky Section Navbar with gliding indicator pill */}
+      <div className="sticky top-3 z-40 mt-3 flex justify-center pointer-events-none">
         <GlidingTabs
           items={TABS.map((t) => ({ id: t.id, label: t.label }))}
           activeId={activeTab}
           onChange={onSelectTab}
           ariaLabel="Cloudpath sections"
-          containerClassName="inline-flex flex-wrap items-center justify-center gap-1.5 p-1 rounded-2xl sm:rounded-full bg-[var(--gray)] border border-[var(--line)]"
+          containerClassName="pointer-events-auto inline-flex flex-wrap items-center justify-center gap-1.5 p-1 rounded-2xl sm:rounded-full bg-[var(--gray)]/95 backdrop-blur-md border border-[var(--line)] shadow-lg"
           pillClassName="rounded-full bg-[#0b0d12] dark:bg-[#d6ff4d] shadow-sm"
           getTabClassName={(active) =>
             `mono-label px-3.5 py-1.5 rounded-full transition-colors duration-200 ${
