@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { buildConversationMemoryDigest, buildTimeFlowContext } from '../lib/botContext';
+import { buildCoachThreads } from '../lib/coachThreads';
 import { getKolkataDateStr } from '../lib/recovery';
 import { getEdgeFunctionErrorMessage, supabase } from '../lib/supabase';
 import type {
@@ -52,7 +53,7 @@ export function useCoach(
         .from('coach_messages')
         .select('*')
         .order('created_at', { ascending: true })
-        .limit(160),
+        .limit(400),
       supabase.from('ai_usage').select('count').eq('date', todayStr),
       supabase.from('daily_briefings').select('*').eq('date', todayStr).maybeSingle(),
     ]);
@@ -300,6 +301,51 @@ export function useCoach(
     setUsedBackup(false);
   }, []);
 
+  const threads = useMemo(() => buildCoachThreads(messages, todayStr), [messages, todayStr]);
+
+  const selectSession = useCallback(
+    (targetSessionId: string) => {
+      if (streaming) return;
+      setSessionId(targetSessionId);
+      setUsedBackup(false);
+      const threadMsgs = messages.filter((m) => m.session_id === targetSessionId);
+      const lastMode = threadMsgs[threadMsgs.length - 1]?.mode;
+      if (lastMode) setMode(lastMode);
+    },
+    [streaming, messages],
+  );
+
+  const deleteSession = useCallback(
+    async (targetSessionId: string) => {
+      if (!userId || streaming) return;
+      const prev = messages;
+      const remaining = prev.filter((m) => m.session_id !== targetSessionId);
+      setMessages(remaining);
+
+      if (sessionId === targetSessionId) {
+        const nextThread = buildCoachThreads(remaining, todayStr)[0];
+        if (nextThread) {
+          setSessionId(nextThread.sessionId);
+          setMode(nextThread.mode);
+        } else {
+          setSessionId(newSessionId());
+        }
+      }
+
+      const { error } = await supabase
+        .from('coach_messages')
+        .delete()
+        .eq('user_id', userId)
+        .eq('session_id', targetSessionId);
+
+      if (error) {
+        setMessages(prev);
+        showToast({ message: `Delete chat failed: ${error.message}`, variant: 'error' });
+      }
+    },
+    [userId, streaming, messages, sessionId, todayStr, showToast],
+  );
+
   const clearHistory = useCallback(async () => {
     if (!userId) return;
     const prev = messages;
@@ -331,6 +377,7 @@ export function useCoach(
     messages: sessionMessages,
     allMessages: messages,
     allMessagesCount: messages.length,
+    threads,
     mode,
     setMode,
     streaming,
@@ -345,6 +392,8 @@ export function useCoach(
     fetchOrGenerateBriefing,
     sendMessage,
     startNewChat,
+    selectSession,
+    deleteSession,
     clearHistory,
     removeProposedAction,
   };

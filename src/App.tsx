@@ -570,7 +570,10 @@ export default function App() {
       <CoachDrawer
         open={coachOpen}
         onClose={() => setCoachOpen(false)}
+        sessionId={coach.sessionId}
         messages={coach.messages}
+        allMessages={coach.allMessages}
+        threads={coach.threads}
         mode={coach.mode}
         onModeChange={coach.setMode}
         streaming={coach.streaming}
@@ -593,6 +596,8 @@ export default function App() {
         }}
         onSendMessage={coach.sendMessage}
         onNewChat={coach.startNewChat}
+        onSelectSession={coach.selectSession}
+        onDeleteSession={coach.deleteSession}
         onClearHistory={coach.clearHistory}
         onApproveAction={handleApproveCoachAction}
         onRejectAction={coach.removeProposedAction}
