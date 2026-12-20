@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   CalendarClock,
   Check,
@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronRight,
   Columns3,
+  FolderKanban,
   List,
   Pencil,
   Pin,
@@ -19,6 +20,7 @@ import type { CreateTaskInput } from '../hooks/useTasks';
 import { findDeadlineForTask, type DeadlineTaskLinks } from '../lib/deadlineLinks';
 import {
   DEFAULT_TASK_CATEGORIES,
+  groupTasksByCategory,
   loadTaskCategories,
   mergeTaskCategories,
   normalizeCategoryName,
@@ -141,7 +143,18 @@ export function TasksBoard({
     if (category === name) setCategory(next[0] ?? 'General');
   }
 
-  const [viewMode, setViewMode] = useState<'list' | 'board'>('list');
+  const [viewMode, setViewMode] = useState<'list' | 'board' | 'categories'>(() => {
+    try {
+      const saved = window.localStorage.getItem('cloudpath:task-view-mode');
+      if (saved === 'list' || saved === 'board' || saved === 'categories') return saved;
+    } catch {
+      // ignore
+    }
+    return 'categories';
+  });
+  const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [collapsedCategories, setCollapsedCategories] = useState<Record<string, boolean>>({});
+  const [dragOverCategory, setDragOverCategory] = useState<string | null>(null);
   const [filter, setFilter] = useState<TaskFilter>('all');
   const [search, setSearch] = useState('');
   const [sortBy, setSortBy] = useState<TaskSort>('position');
@@ -149,6 +162,16 @@ export function TasksBoard({
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [boardDragId, setBoardDragId] = useState<string | null>(null);
   const [addStatus, setAddStatus] = useState<ButtonProgressState>('idle');
+  const titleInputRef = useRef<HTMLInputElement | null>(null);
+
+  function changeViewMode(next: 'list' | 'board' | 'categories') {
+    setViewMode(next);
+    try {
+      window.localStorage.setItem('cloudpath:task-view-mode', next);
+    } catch {
+      // ignore
+    }
+  }
 
   const parsedPreview = useMemo(() => parseQuickTask(title, todayStr), [title, todayStr]);
   const hasQuickTokens = Boolean(
@@ -164,9 +187,23 @@ export function TasksBoard({
     [tasks],
   );
 
+  const categoryOpenCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const t of tasks) {
+      if (t.status === 'done') continue;
+      const key = (normalizeCategoryName(t.category || '') || 'General').toLowerCase();
+      counts[key] = (counts[key] ?? 0) + 1;
+    }
+    return counts;
+  }, [tasks]);
+
   const filteredTasks = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = tasks.filter((t) => {
+      if (selectedCategory !== 'all') {
+        const taskCat = (normalizeCategoryName(t.category || '') || 'General').toLowerCase();
+        if (taskCat !== selectedCategory.toLowerCase()) return false;
+      }
       if (q) {
         const hay = `${t.title} ${t.notes} ${t.category} ${(t.labels ?? []).join(' ')}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -191,10 +228,49 @@ export function TasksBoard({
       }
       return a.position - b.position;
     });
-  }, [tasks, search, filter, sortBy, todayStr]);
+  }, [tasks, selectedCategory, search, filter, sortBy, todayStr]);
 
   const activeList = filteredTasks.filter((t) => t.status !== 'done');
   const doneList = filteredTasks.filter((t) => t.status === 'done');
+
+  const categoryGroups = useMemo(() => {
+    const targetCats =
+      selectedCategory === 'all' ? allCategories : [selectedCategory];
+    return groupTasksByCategory(activeList, targetCats);
+  }, [activeList, allCategories, selectedCategory]);
+
+  const visibleCategoryGroups = useMemo(
+    () =>
+      selectedCategory === 'all'
+        ? categoryGroups.filter((g) => g.tasks.length > 0)
+        : categoryGroups,
+    [categoryGroups, selectedCategory],
+  );
+
+  const emptyCategoryNames = useMemo(
+    () =>
+      selectedCategory === 'all'
+        ? categoryGroups.filter((g) => g.tasks.length === 0).map((g) => g.category)
+        : [],
+    [categoryGroups, selectedCategory],
+  );
+
+  function focusAddForCategory(cat: string) {
+    setCategory(cat);
+    titleInputRef.current?.focus();
+    titleInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  async function handleDropIntoCategory(targetCat: string) {
+    setDragOverCategory(null);
+    if (!draggedId) return;
+    const moving = tasks.find((t) => t.id === draggedId);
+    setDraggedId(null);
+    if (!moving) return;
+    const currentCat = normalizeCategoryName(moving.category || '') || 'General';
+    if (currentCat.toLowerCase() === targetCat.toLowerCase()) return;
+    await onUpdateTask(moving.id, { category: targetCat });
+  }
 
   async function handleAdd(e: FormEvent) {
     e.preventDefault();
@@ -225,6 +301,81 @@ export function TasksBoard({
   }
 
   const canDrag = sortBy === 'position' && filter === 'all' && !search.trim();
+
+  function renderTaskRow(
+    task: Task,
+    opts: { draggable: boolean; sameCategoryOnly?: boolean },
+  ) {
+    return (
+      <TaskRow
+        key={task.id}
+        task={task}
+        todayStr={todayStr}
+        trackedSeconds={byTaskSeconds[task.id] ?? 0}
+        draggable={opts.draggable}
+        onToggleComplete={onToggleComplete}
+        onUpdate={onUpdateTask}
+        onDelete={onDeleteTask}
+        onDragStart={(id) => setDraggedId(id)}
+        onDragOver={(overId) => {
+          if (!draggedId || draggedId === overId) return;
+          if (opts.sameCategoryOnly) {
+            if (!canDrag) return;
+            const draggedTask = tasks.find((t) => t.id === draggedId);
+            const overTask = tasks.find((t) => t.id === overId);
+            if (
+              !draggedTask ||
+              !overTask ||
+              draggedTask.category.toLowerCase() !== overTask.category.toLowerCase()
+            ) {
+              return;
+            }
+          }
+          onReorderTasks(draggedId, overId);
+          setDraggedId(overId);
+        }}
+        onDragEnd={() => {
+          setDraggedId(null);
+          setDragOverCategory(null);
+        }}
+        onSaveImportantPoints={onSaveImportantPoints}
+        onCreateFlashcard={onCreateFlashcard}
+        categories={allCategories}
+        onAddCategory={(name) => {
+          addCategory(name);
+        }}
+        linkedDeadline={findDeadlineForTask(deadlines, deadlineTaskLinks, task.id)}
+        onCreateDeadlineForTask={onCreateDeadlineForTask}
+        onDeleteDeadline={onDeleteDeadline}
+      />
+    );
+  }
+
+  function renderDoneSection() {
+    if ((filter !== 'all' && filter !== 'done') || doneList.length === 0) return null;
+    return (
+      <div className="pt-2">
+        <button
+          type="button"
+          onClick={() => setShowDoneSection((v) => !v)}
+          className="mono-label text-[var(--mut)] flex items-center gap-1.5 mb-2 hover:text-[var(--ink)]"
+        >
+          {showDoneSection ? (
+            <ChevronDown className="w-4 h-4" />
+          ) : (
+            <ChevronRight className="w-4 h-4" />
+          )}
+          Done ({doneList.length})
+        </button>
+
+        {showDoneSection && (
+          <div className="space-y-2">
+            {doneList.map((task) => renderTaskRow(task, { draggable: false }))}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="rounded-[24px] p-5 sm:p-6 bg-[var(--gray)] border border-[var(--line)] space-y-5">
@@ -258,6 +409,15 @@ export function TasksBoard({
           <GlidingTabs
             items={[
               {
+                id: 'categories' as const,
+                label: (
+                  <span className="inline-flex items-center gap-1">
+                    <FolderKanban className="w-3.5 h-3.5" aria-hidden="true" />
+                    Categories
+                  </span>
+                ),
+              },
+              {
                 id: 'list' as const,
                 label: (
                   <span className="inline-flex items-center gap-1">
@@ -271,13 +431,13 @@ export function TasksBoard({
                 label: (
                   <span className="inline-flex items-center gap-1">
                     <Columns3 className="w-3.5 h-3.5" aria-hidden="true" />
-                    Board
+                    Status
                   </span>
                 ),
               },
             ]}
             activeId={viewMode}
-            onChange={(m) => setViewMode(m)}
+            onChange={(m) => changeViewMode(m)}
             ariaLabel="Task view mode"
             role="group"
             containerClassName="inline-flex rounded-full border border-[var(--line)] bg-[var(--bg)] p-0.5"
@@ -340,6 +500,7 @@ export function TasksBoard({
       <form onSubmit={handleAdd} className="space-y-2.5">
         <div className="flex flex-col sm:flex-row gap-2">
           <input
+            ref={titleInputRef}
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
@@ -632,29 +793,190 @@ export function TasksBoard({
         )}
       </form>
 
-      {/* Filter Tabs with Tap Pill Glide */}
-      <GlidingTabs
-        items={(['all', 'today', 'upcoming', 'overdue', 'done'] as TaskFilter[]).map((f) => ({
-          id: f,
-          label: f,
-        }))}
-        activeId={filter}
-        onChange={setFilter}
-        ariaLabel="Task filters"
-        containerClassName="inline-flex flex-wrap gap-1 p-1 rounded-2xl sm:rounded-full border border-[var(--line)] bg-[var(--bg)]"
-        pillClassName="rounded-full bg-[#0b0d12] dark:bg-[#d6ff4d]"
-        getTabClassName={(active) =>
-          `mono-label px-3 py-1 rounded-full transition-colors ${
-            active
-              ? 'text-[#d6ff4d] dark:text-[#0b0d12] font-semibold'
-              : 'text-[var(--mut)] hover:text-[var(--ink)]'
-          }`
-        }
-      />
+      {/* Filter Tabs + Category Filter Bar */}
+      <div className="flex flex-col gap-2">
+        <GlidingTabs
+          items={(['all', 'today', 'upcoming', 'overdue', 'done'] as TaskFilter[]).map((f) => ({
+            id: f,
+            label: f,
+          }))}
+          activeId={filter}
+          onChange={setFilter}
+          ariaLabel="Task filters"
+          containerClassName="inline-flex flex-wrap gap-1 p-1 rounded-2xl sm:rounded-full border border-[var(--line)] bg-[var(--bg)] self-start"
+          pillClassName="rounded-full bg-[#0b0d12] dark:bg-[#d6ff4d]"
+          getTabClassName={(active) =>
+            `mono-label px-3 py-1 rounded-full transition-colors ${
+              active
+                ? 'text-[#d6ff4d] dark:text-[#0b0d12] font-semibold'
+                : 'text-[var(--mut)] hover:text-[var(--ink)]'
+            }`
+          }
+        />
 
-      {/* Task Rows or Kanban Board with Skeleton Handoff */}
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by category">
+          <button
+            type="button"
+            onClick={() => setSelectedCategory('all')}
+            className={`px-3 py-1 rounded-full mono-label text-[11px] border transition ${
+              selectedCategory === 'all'
+                ? 'bg-[#0a63e8] border-[#0a63e8] text-white font-semibold'
+                : 'bg-[var(--bg)] border-[var(--line)] text-[var(--mut)] hover:text-[var(--ink)]'
+            }`}
+          >
+            All Categories
+          </button>
+          {allCategories.map((cat) => {
+            const count = categoryOpenCounts[cat.toLowerCase()] ?? 0;
+            const active = selectedCategory.toLowerCase() === cat.toLowerCase();
+            return (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => {
+                  const next = active ? 'all' : cat;
+                  setSelectedCategory(next);
+                  if (next !== 'all') setCategory(cat);
+                }}
+                className={`px-3 py-1 rounded-full mono-label text-[11px] border transition inline-flex items-center gap-1.5 ${
+                  active
+                    ? 'bg-[#0a63e8] border-[#0a63e8] text-white font-semibold'
+                    : 'bg-[var(--bg)] border-[var(--line)] text-[var(--mut)] hover:text-[var(--ink)]'
+                }`}
+              >
+                <span>{cat}</span>
+                {count > 0 && (
+                  <span
+                    className={`px-1.5 py-0.2 rounded-full text-[10px] tabular-nums ${
+                      active ? 'bg-white/20 text-white' : 'bg-[var(--gray)] text-[var(--ink)]'
+                    }`}
+                  >
+                    {count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Task Rows, Category Boards, or Kanban Board with Skeleton Handoff */}
       {loading ? (
         <TaskQueueSkeleton />
+      ) : viewMode === 'categories' ? (
+        <div className="space-y-4 cp-handoff">
+          {filter !== 'done' && visibleCategoryGroups.length === 0 && (
+            <p className="text-sm text-[var(--mut)] py-6 text-center rounded-2xl border border-dashed border-[var(--line)]">
+              No active tasks match this view. Add your own above.
+            </p>
+          )}
+
+          {filter !== 'done' &&
+            visibleCategoryGroups.map((group) => {
+              const isCollapsed = Boolean(collapsedCategories[group.category]);
+              const isDragTarget = dragOverCategory === group.category;
+              return (
+                <div
+                  key={group.category}
+                  onDragOver={(e) => {
+                    if (!draggedId) return;
+                    e.preventDefault();
+                    setDragOverCategory(group.category);
+                  }}
+                  onDragLeave={() => {
+                    if (dragOverCategory === group.category) setDragOverCategory(null);
+                  }}
+                  onDrop={() => void handleDropIntoCategory(group.category)}
+                  className={`rounded-2xl bg-[var(--bg)] border p-3.5 sm:p-4 space-y-2.5 transition ${
+                    isDragTarget
+                      ? 'border-[#2a93fb] ring-2 ring-[#2a93fb]/25'
+                      : 'border-[var(--line)]'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCollapsedCategories((prev) => ({
+                          ...prev,
+                          [group.category]: !prev[group.category],
+                        }))
+                      }
+                      className="inline-flex items-center gap-2 text-left group/hdr"
+                    >
+                      {isCollapsed ? (
+                        <ChevronRight className="w-4 h-4 text-[var(--mut)]" />
+                      ) : (
+                        <ChevronDown className="w-4 h-4 text-[var(--mut)]" />
+                      )}
+                      <FolderKanban className="w-4 h-4 text-[#0a63e8] dark:text-[#7cc6ff]" aria-hidden="true" />
+                      <span className="font-semibold text-sm sm:text-base">{group.category}</span>
+                      <span className="mono-label text-[10px] px-2 py-0.5 rounded-full bg-[var(--gray)] border border-[var(--line)] text-[var(--mut)] tabular-nums">
+                        {group.tasks.length} open
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => focusAddForCategory(group.category)}
+                      className="mono-label text-[10px] px-2.5 py-1 rounded-full border border-[var(--line)] bg-[var(--gray)] hover:border-[#2a93fb] text-[var(--mut)] hover:text-[var(--ink)] inline-flex items-center gap-1 transition"
+                    >
+                      <Plus className="w-3 h-3" aria-hidden="true" />
+                      Add to {group.category}
+                    </button>
+                  </div>
+
+                  {!isCollapsed && (
+                    group.tasks.length === 0 ? (
+                      <p className="text-xs text-[var(--mut)] py-4 text-center rounded-xl border border-dashed border-[var(--line)]">
+                        No open tasks in {group.category}. Click &ldquo;Add to {group.category}&rdquo; or drop a task here.
+                      </p>
+                    ) : (
+                      <div className="space-y-2">
+                        {group.tasks.map((task) =>
+                          renderTaskRow(task, { draggable: true, sameCategoryOnly: true }),
+                        )}
+                      </div>
+                    )
+                  )}
+                </div>
+              );
+            })}
+
+          {filter !== 'done' && emptyCategoryNames.length > 0 && (
+            <div className="rounded-2xl border border-dashed border-[var(--line)] bg-[var(--bg)]/60 px-3.5 py-2.5 flex flex-wrap items-center gap-1.5 text-xs">
+              <span className="mono-label text-[10px] text-[var(--mut)] mr-1">
+                Empty boards (click to add or drop task):
+              </span>
+              {emptyCategoryNames.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => focusAddForCategory(cat)}
+                  onDragOver={(e) => {
+                    if (!draggedId) return;
+                    e.preventDefault();
+                    setDragOverCategory(cat);
+                  }}
+                  onDragLeave={() => {
+                    if (dragOverCategory === cat) setDragOverCategory(null);
+                  }}
+                  onDrop={() => void handleDropIntoCategory(cat)}
+                  className={`px-2.5 py-1 rounded-full border mono-label text-[10px] inline-flex items-center gap-1 transition ${
+                    dragOverCategory === cat
+                      ? 'border-[#2a93fb] bg-[#0a63e8]/15 text-[#0a63e8] dark:text-[#7cc6ff]'
+                      : 'border-[var(--line)] bg-[var(--gray)] text-[var(--mut)] hover:text-[var(--ink)]'
+                  }`}
+                >
+                  <Plus className="w-2.5 h-2.5" aria-hidden="true" />
+                  {cat}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {renderDoneSection()}
+        </div>
       ) : viewMode === 'board' ? (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3 cp-handoff">
           {(
@@ -819,81 +1141,9 @@ export function TasksBoard({
           )}
 
           {filter !== 'done' &&
-            activeList.map((task) => (
-              <TaskRow
-                key={task.id}
-                task={task}
-                todayStr={todayStr}
-                trackedSeconds={byTaskSeconds[task.id] ?? 0}
-                draggable={canDrag}
-                onToggleComplete={onToggleComplete}
-                onUpdate={onUpdateTask}
-                onDelete={onDeleteTask}
-                onDragStart={(id) => setDraggedId(id)}
-                onDragOver={(overId) => {
-                  if (draggedId && draggedId !== overId) {
-                    onReorderTasks(draggedId, overId);
-                    setDraggedId(overId);
-                  }
-                }}
-                onDragEnd={() => setDraggedId(null)}
-                onSaveImportantPoints={onSaveImportantPoints}
-                onCreateFlashcard={onCreateFlashcard}
-                categories={allCategories}
-                onAddCategory={(name) => {
-                  addCategory(name);
-                }}
-                linkedDeadline={findDeadlineForTask(deadlines, deadlineTaskLinks, task.id)}
-                onCreateDeadlineForTask={onCreateDeadlineForTask}
-                onDeleteDeadline={onDeleteDeadline}
-              />
-            ))}
+            activeList.map((task) => renderTaskRow(task, { draggable: canDrag }))}
 
-          {(filter === 'all' || filter === 'done') && doneList.length > 0 && (
-            <div className="pt-3">
-              <button
-                type="button"
-                onClick={() => setShowDoneSection((v) => !v)}
-                className="mono-label text-[var(--mut)] flex items-center gap-1.5 mb-2 hover:text-[var(--ink)]"
-              >
-                {showDoneSection ? (
-                  <ChevronDown className="w-4 h-4" />
-                ) : (
-                  <ChevronRight className="w-4 h-4" />
-                )}
-                Done ({doneList.length})
-              </button>
-
-              {showDoneSection && (
-                <div className="space-y-2">
-                  {doneList.map((task) => (
-                    <TaskRow
-                      key={task.id}
-                      task={task}
-                      todayStr={todayStr}
-                      trackedSeconds={byTaskSeconds[task.id] ?? 0}
-                      draggable={false}
-                      onToggleComplete={onToggleComplete}
-                      onUpdate={onUpdateTask}
-                      onDelete={onDeleteTask}
-                      onDragStart={() => {}}
-                      onDragOver={() => {}}
-                      onDragEnd={() => {}}
-                      onSaveImportantPoints={onSaveImportantPoints}
-                      onCreateFlashcard={onCreateFlashcard}
-                      categories={allCategories}
-                      onAddCategory={(name) => {
-                        addCategory(name);
-                      }}
-                      linkedDeadline={findDeadlineForTask(deadlines, deadlineTaskLinks, task.id)}
-                      onCreateDeadlineForTask={onCreateDeadlineForTask}
-                      onDeleteDeadline={onDeleteDeadline}
-                    />
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+          {renderDoneSection()}
         </div>
       )}
     </div>

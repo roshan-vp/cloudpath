@@ -67,3 +67,43 @@ export function mergeTaskCategories(saved: string[], existingTaskCategories: str
 
   return result;
 }
+
+export interface CategoryTaskGroup<T extends { category: string }> {
+  category: string;
+  tasks: T[];
+}
+
+/**
+ * Groups tasks into separate buckets per category without colliding across topics.
+ */
+export function groupTasksByCategory<T extends { category: string }>(
+  tasks: T[],
+  orderedCategories: string[],
+): CategoryTaskGroup<T>[] {
+  const buckets = new Map<string, { label: string; tasks: T[] }>();
+
+  for (const raw of orderedCategories) {
+    const clean = normalizeCategoryName(raw);
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (!buckets.has(key)) {
+      buckets.set(key, { label: clean, tasks: [] });
+    }
+  }
+
+  for (const task of tasks) {
+    const clean = normalizeCategoryName(task.category || '') || 'General';
+    const key = clean.toLowerCase();
+    let bucket = buckets.get(key);
+    if (!bucket) {
+      bucket = { label: clean, tasks: [] };
+      buckets.set(key, bucket);
+    }
+    bucket.tasks.push(task);
+  }
+
+  return Array.from(buckets.values()).map((b) => ({
+    category: b.label,
+    tasks: b.tasks,
+  }));
+}
