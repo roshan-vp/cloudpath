@@ -297,6 +297,28 @@ export function CoachDrawer({
   const [showContextPreview, setShowContextPreview] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [threadQuery, setThreadQuery] = useState('');
+  const [rendered, setRendered] = useState(open);
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setRendered(true);
+      let raf2 = 0;
+      const raf1 = window.requestAnimationFrame(() => {
+        raf2 = window.requestAnimationFrame(() => setVisible(true));
+      });
+      return () => {
+        window.cancelAnimationFrame(raf1);
+        window.cancelAnimationFrame(raf2);
+      };
+    }
+    setVisible(false);
+    const reduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const timer = window.setTimeout(() => setRendered(false), reduced ? 0 : 240);
+    return () => window.clearTimeout(timer);
+  }, [open]);
 
   const filteredThreads = useMemo(() => {
     if (!threadQuery.trim()) return threads;
@@ -333,6 +355,17 @@ export function CoachDrawer({
   }, [mode, open]);
 
   useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !showContextPreview) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, showContextPreview, onClose]);
+
+  useEffect(() => {
     if (!open || dynamicPrompts.length <= 3) return;
     const timer = window.setInterval(() => {
       setPromptOffset((prev) => (prev + 3) % dynamicPrompts.length);
@@ -340,7 +373,7 @@ export function CoachDrawer({
     return () => window.clearInterval(timer);
   }, [open, dynamicPrompts.length]);
 
-  if (!open) return null;
+  if (!rendered) return null;
 
   const visiblePrompts = getPromptSlice(dynamicPrompts, promptOffset, 3);
 
@@ -355,12 +388,19 @@ export function CoachDrawer({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-sm">
+    <div
+      className={`fixed inset-0 z-50 flex justify-end backdrop-blur-sm transition-colors duration-200 ease-out ${
+        visible ? 'bg-black/50 opacity-100' : 'bg-black/0 opacity-0 pointer-events-none'
+      }`}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <aside
         aria-label="Cloudpath Coach"
-        className={`w-full h-full bg-[var(--bg)] text-[var(--ink)] border-l border-[var(--line)] flex shadow-2xl transition-all duration-200 ${
-          showHistory ? 'max-w-3xl' : 'max-w-lg'
-        }`}
+        className={`w-full h-full bg-[var(--bg)] text-[var(--ink)] border-l border-[var(--line)] flex shadow-2xl transform-gpu transition-[transform,max-width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          visible ? 'translate-x-0' : 'translate-x-full'
+        } ${showHistory ? 'max-w-3xl' : 'max-w-lg'}`}
       >
         {/* Claude / ChatGPT / Gemini-style Chat History Sidebar */}
         {showHistory && (
