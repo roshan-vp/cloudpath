@@ -374,6 +374,27 @@ export default function App() {
                       externalTrigger={focusTrigger}
                       onSessionComplete={handleSessionComplete}
                       onAfterWorkSession={(title) => setRecallPromptTask(title)}
+                      onUpdateTask={tasksApi.updateTask}
+                      onCompleteTask={handleToggleTaskComplete}
+                      onParkThought={async (thought, linkedTask) => {
+                        if (linkedTask) {
+                          const existing = linkedTask.notes?.trim() ?? '';
+                          const nextNotes = existing
+                            ? `${existing}\n• ${thought}`
+                            : `• ${thought}`;
+                          await tasksApi.updateTask(linkedTask.id, { notes: nextNotes });
+                          showToast({
+                            message: `Parked note onto "${linkedTask.title}"`,
+                            variant: 'info',
+                          });
+                        } else {
+                          await learning.addLearningLog('Parked Focus Thought', thought);
+                          showToast({
+                            message: 'Thought parked in Learning Lab log',
+                            variant: 'info',
+                          });
+                        }
+                      }}
                     />
                   </div>
                 </div>

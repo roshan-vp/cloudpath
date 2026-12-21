@@ -10,6 +10,7 @@ export interface PersistedTimerState {
   phase: TimerPhase;
   lockMode: TimerLockMode;
   timerRunning: boolean;
+  fullscreenMinimized: boolean;
   endAtMs: number;
   pausedSecondsLeft: number;
   linkedTaskId: string;
@@ -40,6 +41,7 @@ export function getDefaultPersistedTimerState(): PersistedTimerState {
     phase: 'work',
     lockMode: 'standard',
     timerRunning: false,
+    fullscreenMinimized: false,
     endAtMs: 0,
     pausedSecondsLeft: 25 * 60,
     linkedTaskId: '',
@@ -67,13 +69,18 @@ export function loadPersistedTimerState(): PersistedTimerState {
     const { workSeconds } = getPresetDurations(preset);
     const phase: TimerPhase = parsed.phase === 'break' ? 'break' : 'work';
     const lockMode: TimerLockMode = parsed.lockMode === 'hard' ? 'hard' : 'standard';
+    const timerRunning = Boolean(
+      parsed.timerRunning && typeof parsed.endAtMs === 'number' && parsed.endAtMs > 0,
+    );
+    const hardLocked = timerRunning && phase === 'work' && lockMode === 'hard';
 
     return {
       activeTab: parsed.activeTab === 'stopwatch' ? 'stopwatch' : 'timer',
       preset,
       phase,
       lockMode,
-      timerRunning: Boolean(parsed.timerRunning && typeof parsed.endAtMs === 'number' && parsed.endAtMs > 0),
+      timerRunning,
+      fullscreenMinimized: hardLocked ? false : Boolean(parsed.fullscreenMinimized),
       endAtMs: typeof parsed.endAtMs === 'number' ? parsed.endAtMs : 0,
       pausedSecondsLeft:
         typeof parsed.pausedSecondsLeft === 'number' && parsed.pausedSecondsLeft >= 0
@@ -117,6 +124,31 @@ export function canPauseTimer(state: Pick<PersistedTimerState, 'timerRunning' | 
 
 export function canStopOrResetTimer(state: Pick<PersistedTimerState, 'timerRunning' | 'phase' | 'lockMode'>): boolean {
   return !isHardFocusLocked(state);
+}
+
+export function canMinimizeFullscreen(
+  state: Pick<PersistedTimerState, 'timerRunning' | 'phase' | 'lockMode'>,
+): boolean {
+  return !isHardFocusLocked(state);
+}
+
+export function shouldShowFullscreenOverlay(
+  state: Pick<PersistedTimerState, 'activeTab' | 'timerRunning' | 'phase' | 'lockMode' | 'fullscreenMinimized'>,
+): boolean {
+  if (state.activeTab !== 'timer' || !state.timerRunning) return false;
+  if (isHardFocusLocked(state)) return true;
+  return !state.fullscreenMinimized;
+}
+
+export function getTimerProgressPct(
+  state: Pick<PersistedTimerState, 'preset' | 'phase'>,
+  secondsLeft: number,
+): number {
+  const { workSeconds, breakSeconds } = getPresetDurations(state.preset);
+  const total = state.phase === 'work' ? workSeconds : breakSeconds;
+  if (total <= 0) return 0;
+  const clamped = Math.max(0, Math.min(total, secondsLeft));
+  return Math.round(((total - clamped) / total) * 100);
 }
 
 export interface TimerResolution {
@@ -164,6 +196,7 @@ export function resolveTimerState(state: PersistedTimerState, nowMs: number): Ti
         ...state,
         phase: 'break',
         timerRunning: true,
+        fullscreenMinimized: false,
         endAtMs: breakEndAtMs,
         pausedSecondsLeft: (breakEndAtMs - nowMs) / 1000,
         loggedCycleId: cycleId ?? state.loggedCycleId,
@@ -181,6 +214,7 @@ export function resolveTimerState(state: PersistedTimerState, nowMs: number): Ti
       ...state,
       phase: 'work',
       timerRunning: false,
+      fullscreenMinimized: false,
       endAtMs: 0,
       pausedSecondsLeft: workSeconds,
       loggedCycleId: cycleId ?? state.loggedCycleId,
@@ -198,6 +232,7 @@ export function resolveTimerState(state: PersistedTimerState, nowMs: number): Ti
     ...state,
     phase: 'work',
     timerRunning: false,
+    fullscreenMinimized: false,
     endAtMs: 0,
     pausedSecondsLeft: workSeconds,
     activeCycleId: null,

@@ -1,25 +1,54 @@
 import { describe, expect, it } from 'vitest';
 import {
+  canMinimizeFullscreen,
   canPauseTimer,
   canStopOrResetTimer,
   getDefaultPersistedTimerState,
+  getTimerProgressPct,
   isHardFocusLocked,
   resolveTimerState,
+  shouldShowFullscreenOverlay,
 } from './focusTimerState';
 
 describe('focusTimerState persistence and hard/standard mode rules', () => {
-  it('locks pause/stop during hard mode focus, unlocks during break and in standard mode', () => {
+  it('locks pause/stop/minimize during hard mode focus, unlocks during break and in standard mode', () => {
     expect(isHardFocusLocked({ timerRunning: true, phase: 'work', lockMode: 'hard' })).toBe(true);
     expect(canPauseTimer({ timerRunning: true, phase: 'work', lockMode: 'hard' })).toBe(false);
     expect(canStopOrResetTimer({ timerRunning: true, phase: 'work', lockMode: 'hard' })).toBe(false);
+    expect(canMinimizeFullscreen({ timerRunning: true, phase: 'work', lockMode: 'hard' })).toBe(false);
+    expect(
+      shouldShowFullscreenOverlay({
+        activeTab: 'timer',
+        timerRunning: true,
+        phase: 'work',
+        lockMode: 'hard',
+        fullscreenMinimized: true,
+      }),
+    ).toBe(true);
 
-    // During break in hard mode, user CAN stop the session
+    // During break in hard mode, user CAN stop and minimize
     expect(isHardFocusLocked({ timerRunning: true, phase: 'break', lockMode: 'hard' })).toBe(false);
     expect(canStopOrResetTimer({ timerRunning: true, phase: 'break', lockMode: 'hard' })).toBe(true);
+    expect(canMinimizeFullscreen({ timerRunning: true, phase: 'break', lockMode: 'hard' })).toBe(true);
 
-    // In standard mode, pause and stop always work
+    // In standard mode, pause, stop, and minimize always work
     expect(canPauseTimer({ timerRunning: true, phase: 'work', lockMode: 'standard' })).toBe(true);
     expect(canStopOrResetTimer({ timerRunning: true, phase: 'work', lockMode: 'standard' })).toBe(true);
+    expect(canMinimizeFullscreen({ timerRunning: true, phase: 'work', lockMode: 'standard' })).toBe(true);
+    expect(
+      shouldShowFullscreenOverlay({
+        activeTab: 'timer',
+        timerRunning: true,
+        phase: 'work',
+        lockMode: 'standard',
+        fullscreenMinimized: true,
+      }),
+    ).toBe(false);
+  });
+
+  it('computes accurate timer completion percentage', () => {
+    expect(getTimerProgressPct({ preset: '25/5', phase: 'work' }, 15 * 60)).toBe(40);
+    expect(getTimerProgressPct({ preset: '25/5', phase: 'break' }, 2.5 * 60)).toBe(50);
   });
 
   it('continues counting down accurately across tab close and transitions to break when reopened', () => {

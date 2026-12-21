@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Lock, Save, Shield, Square } from 'lucide-react';
+import { Lock, Maximize2, Save, Shield, Square } from 'lucide-react';
 import { formatStudyDuration, pad2 } from '../lib/dates';
 import type { StudyTotals } from '../lib/dates';
 import {
@@ -15,11 +15,13 @@ import {
   loadPersistedTimerState,
   resolveTimerState,
   savePersistedTimerState,
+  shouldShowFullscreenOverlay,
   type PersistedTimerState,
   type TimerLockMode,
   type TimerPreset,
 } from '../lib/focusTimerState';
 import type { Task } from '../types';
+import { FocusFullscreenOverlay } from './FocusFullscreenOverlay';
 import { GlidingTabs, HoldToConfirmButton } from './MotionPrimitives';
 
 export interface ExternalFocusTrigger {
@@ -40,6 +42,9 @@ interface FocusTimerCardProps {
     effortBucket?: EffortBucket;
   }) => Promise<unknown>;
   onAfterWorkSession?: (taskTitle: string) => void;
+  onUpdateTask?: (id: string, patch: Partial<Task>) => Promise<boolean>;
+  onCompleteTask?: (id: string) => Promise<unknown>;
+  onParkThought?: (thought: string, linkedTask: Task | null) => Promise<void>;
 }
 
 function playChime() {
@@ -81,6 +86,9 @@ export function FocusTimerCard({
   externalTrigger,
   onSessionComplete,
   onAfterWorkSession,
+  onUpdateTask,
+  onCompleteTask,
+  onParkThought,
 }: FocusTimerCardProps) {
   const cardRef = useRef<HTMLDivElement | null>(null);
   const initialRef = useRef<ReturnType<typeof resolveTimerState> | null>(null);
@@ -162,6 +170,7 @@ export function FocusTimerCard({
       preset: nextPreset,
       phase: 'work',
       timerRunning: true,
+      fullscreenMinimized: false,
       endAtMs: Date.now() + nextSecs * 1000,
       pausedSecondsLeft: nextSecs,
       linkedTaskId: nextTaskId,
@@ -169,6 +178,13 @@ export function FocusTimerCard({
       activeCycleId: newCycleId(),
     };
     commitState(nextState, nextSecs);
+    try {
+      if (!document.fullscreenElement) {
+        void document.documentElement.requestFullscreen?.().catch(() => {});
+      }
+    } catch {
+      // ignore fullscreen restriction
+    }
     cardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }, [externalTrigger, tasks, commitState]);
 
@@ -257,12 +273,20 @@ export function FocusTimerCard({
         {
           ...cur,
           timerRunning: true,
+          fullscreenMinimized: false,
           endAtMs: Date.now() + secs * 1000,
           pausedSecondsLeft: secs,
           activeCycleId: cur.phase === 'work' ? cur.activeCycleId ?? newCycleId() : null,
         },
         secs,
       );
+      try {
+        if (!document.fullscreenElement) {
+          void document.documentElement.requestFullscreen?.().catch(() => {});
+        }
+      } catch {
+        // ignore fullscreen restriction
+      }
     }
   };
 
@@ -274,12 +298,37 @@ export function FocusTimerCard({
         ...cur,
         phase: 'work',
         timerRunning: false,
+        fullscreenMinimized: false,
         endAtMs: 0,
         pausedSecondsLeft: workSeconds,
         activeCycleId: null,
       },
       workSeconds,
     );
+  };
+
+  const handleSkipBreak = () => {
+    const cur = timerStateRef.current;
+    commitState(
+      {
+        ...cur,
+        phase: 'work',
+        timerRunning: false,
+        fullscreenMinimized: false,
+        endAtMs: 0,
+        pausedSecondsLeft: workSeconds,
+        activeCycleId: null,
+      },
+      workSeconds,
+    );
+  };
+
+  const handleToggleSubtask = async (task: Task, subtaskId: string) => {
+    if (!onUpdateTask) return;
+    const nextSubs = (task.subtasks ?? []).map((s) =>
+      s.id === subtaskId ? { ...s, done: !s.done } : s,
+    );
+    await onUpdateTask(task.id, { subtasks: nextSubs });
   };
 
   const handlePreset = (next: TimerPreset) => {
@@ -354,8 +403,26 @@ export function FocusTimerCard({
   const timeText = `${pad2(Math.floor(displaySecs / 60))}:${pad2(displaySecs % 60)}`;
   const openTasks = tasks.filter((t) => t.status !== 'done');
   const elapsedSecs = Math.floor(elapsedMs / 1000);
+  const linkedTask = tasks.find((t) => t.id === timerState.linkedTaskId) ?? null;
+  const showFullscreen = shouldShowFullscreenOverlay(timerState);
 
   return (
+    <>
+      <FocusFullscreenOverlay
+        open={showFullscreen}
+        timerState={timerState}
+        timeText={timeText}
+        secondsLeft={secondsLeft}
+        linkedTask={linkedTask}
+        onPauseResume={handleTimerToggle}
+        onStop={handleTimerStop}
+        onSkipBreak={handleSkipBreak}
+        onMinimize={() => commitState({ ...timerStateRef.current, fullscreenMinimized: true })}
+        onToggleSubtask={onUpdateTask ? handleToggleSubtask : undefined}
+        onCompleteLinkedTask={onCompleteTask}
+        onParkThought={onParkThought}
+      />
+
     <div
       ref={cardRef}
       className={`w-full rounded-[24px] p-6 flex flex-col justify-between transition-colors ${
@@ -550,7 +617,7 @@ export function FocusTimerCard({
               <span className="mono-label text-[10px] text-white/80">Runs if tab closes</span>
             </div>
           ) : (
-            <div className="flex gap-2 mt-3">
+            <div className="flex flex-wrap gap-2 mt-3">
               {canPause && (
                 <button
                   type="button"
@@ -558,6 +625,26 @@ export function FocusTimerCard({
                   className="flex-1 py-2.5 px-4 rounded-full bg-[#0b0d12] text-white mono-label font-medium hover:opacity-90 transition"
                 >
                   {timerState.timerRunning ? 'Pause' : 'Start'}
+                </button>
+              )}
+              {timerState.timerRunning && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    commitState({ ...timerStateRef.current, fullscreenMinimized: false });
+                    try {
+                      if (!document.fullscreenElement) {
+                        void document.documentElement.requestFullscreen?.().catch(() => {});
+                      }
+                    } catch {
+                      // ignore
+                    }
+                  }}
+                  title="Expand to full-screen focus mode"
+                  aria-label="Expand to full-screen focus mode"
+                  className="py-2.5 px-3 rounded-full border border-[#0b0d12] mono-label font-medium hover:bg-black/5 inline-flex items-center justify-center transition"
+                >
+                  <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
               )}
               {canStopOrReset &&
@@ -670,5 +757,6 @@ export function FocusTimerCard({
         ))}
       </div>
     </div>
+    </>
   );
 }
