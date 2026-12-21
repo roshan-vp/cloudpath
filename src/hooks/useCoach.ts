@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { buildConversationMemoryDigest, buildTimeFlowContext } from '../lib/botContext';
 import { buildCoachThreads } from '../lib/coachThreads';
+import { formatFriendlyAiError, formatFriendlyFallbackNote } from '../lib/friendlyErrors';
 import { getKolkataDateStr } from '../lib/recovery';
 import { getEdgeFunctionErrorMessage, supabase } from '../lib/supabase';
 import type {
@@ -107,13 +108,15 @@ export function useCoach(
         if (parsed?.briefing) {
           setBriefing(parsed.briefing as DailyBriefing);
           setFallbackReason(
-            typeof parsed.fallbackReason === 'string' ? parsed.fallbackReason : null,
+            formatFriendlyFallbackNote(
+              typeof parsed.fallbackReason === 'string' ? parsed.fallbackReason : null,
+            ),
           );
         } else {
-          throw new Error('Daily briefing returned empty content. Check Edge Function deployment.');
+          throw new Error('Daily briefing returned empty content.');
         }
       } catch (err) {
-        setBriefingError(err instanceof Error ? err.message : 'Unable to generate daily briefing.');
+        setBriefingError(formatFriendlyAiError(err));
       } finally {
         setBriefingLoading(false);
       }
@@ -246,7 +249,11 @@ export function useCoach(
               if (evt.type === 'meta') {
                 setUsedBackup(Boolean(evt.usedBackup));
                 setActiveProvider(evt.provider ?? null);
-                setFallbackReason(typeof evt.fallbackReason === 'string' ? evt.fallbackReason : null);
+                setFallbackReason(
+                  formatFriendlyFallbackNote(
+                    typeof evt.fallbackReason === 'string' ? evt.fallbackReason : null,
+                  ),
+                );
                 if (typeof evt.usedToday === 'number') setUsedToday(evt.usedToday);
                 if (typeof evt.dailyCap === 'number') setDailyLimit(evt.dailyCap);
                 if (typeof evt.dailyLimit === 'number') setDailyLimit(evt.dailyLimit);
@@ -282,10 +289,10 @@ export function useCoach(
           }
         }
       } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Coach unavailable';
+        const msg = formatFriendlyAiError(err);
         setMessages((prev) =>
           prev.map((m) =>
-            m.id === assistantTempId ? { ...m, content: `Error: ${msg}` } : m,
+            m.id === assistantTempId ? { ...m, content: msg } : m,
           ),
         );
         showToast({ message: msg, variant: 'error' });

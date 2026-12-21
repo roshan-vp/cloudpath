@@ -20,6 +20,37 @@ const corsHeaders = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
+function summarizeProviderFailure(providerName: string, status: number, rawBody: string): string {
+  const lower = rawBody.toLowerCase();
+  if (status === 503 || lower.includes('high demand') || lower.includes('overloaded')) {
+    return `${providerName} is busy right now (503)`;
+  }
+  if (status === 429 || lower.includes('rate limit') || lower.includes('quota')) {
+    return `${providerName} hit its free rate limit (429)`;
+  }
+  if (status === 401 || lower.includes('invalid api key') || lower.includes('invalid_api_key')) {
+    return `${providerName} API key is missing or invalid`;
+  }
+  return `${providerName} returned status ${status}`;
+}
+
+function summarizeAllProviderFailures(errors: string[]): string {
+  const joined = errors.join(' ').toLowerCase();
+  if (joined.includes('busy right now') || joined.includes('503')) {
+    return 'AI servers are busy right now due to high demand. Please wait a moment and try again.';
+  }
+  if (joined.includes('rate limit') || joined.includes('quota') || joined.includes('429')) {
+    return 'Free-tier AI rate limit reached right now. Wait ~30 seconds and try again.';
+  }
+  if (joined.includes('api key')) {
+    return 'AI API key is missing or invalid in Supabase Secrets.';
+  }
+  if (joined.includes('cut short') || joined.includes('finish_reason')) {
+    return 'The AI response got cut short before finishing. Please try again.';
+  }
+  return 'AI Coach is temporarily unavailable right now. Please try again shortly.';
+}
+
 function sanitizeForPrompt(text: string, maxLen = 140): string {
   return text.replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, maxLen);
 }
@@ -917,7 +948,9 @@ Deno.serve(async (req: Request) => {
           }
           const finishReason = rawJson?.choices?.[0]?.finish_reason ?? 'unknown';
           providerErrors.push(
-            `${provider.name} returned empty briefing content (finish_reason=${finishReason})`,
+            finishReason === 'length'
+              ? `${provider.name} response got cut short`
+              : `${provider.name} returned an empty response`,
           );
           continue;
         }
@@ -927,15 +960,10 @@ Deno.serve(async (req: Request) => {
           break;
         }
         const txt = await res.text().catch(() => '');
+        providerErrors.push(summarizeProviderFailure(provider.name, res.status, txt));
         if (res.status === 429 || res.status >= 500) {
-          providerErrors.push(
-            txt
-              ? `${provider.name} returned ${res.status}: ${txt.slice(0, 180)}`
-              : `${provider.name} returned ${res.status}`,
-          );
           continue;
         }
-        providerErrors.push(`${provider.name} error ${res.status}: ${txt.slice(0, 200)}`);
       } catch (err) {
         providerErrors.push(
           `${provider.name}: ${err instanceof Error ? err.message : 'Network error calling AI provider'}`,
@@ -945,7 +973,7 @@ Deno.serve(async (req: Request) => {
 
     if (!chosenProvider || (mode !== 'briefing' && (!upstreamRes || !upstreamRes.body))) {
       return new Response(
-        JSON.stringify({ error: `AI Coach unavailable: ${providerErrors.join(' | ')}` }),
+        JSON.stringify({ error: summarizeAllProviderFailures(providerErrors) }),
         {
           status: 503,
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },

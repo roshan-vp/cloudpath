@@ -552,7 +552,7 @@ export function CoachDrawer({
               )}
               {usedBackup && fallbackReason && (
                 <span className="text-[10px] text-[var(--mut)] line-clamp-1">
-                  Primary note: {fallbackReason}
+                  {fallbackReason}
                 </span>
               )}
             </div>

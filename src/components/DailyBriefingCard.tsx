@@ -51,9 +51,20 @@ export function DailyBriefingCard({
       </div>
 
       {error && (
-        <p className="text-xs text-red-600 dark:text-red-400 mt-1" role="alert">
-          {error}
-        </p>
+        <div
+          role="alert"
+          className="mt-2 rounded-2xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2"
+        >
+          <span>{error}</span>
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => onGenerate(true)}
+            className="mono-label text-[10px] px-2.5 py-1 rounded-full bg-amber-500/20 hover:bg-amber-500/30 font-semibold transition shrink-0"
+          >
+            Try again
+          </button>
+        </div>
       )}
 
       {loading && !briefing ? (
