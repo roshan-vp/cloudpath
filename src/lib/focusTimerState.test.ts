@@ -4,84 +4,87 @@ import {
   canPauseTimer,
   canStopOrResetTimer,
   getDefaultPersistedTimerState,
-  getTimerProgressPct,
+  getNextBreakPhase,
+  getWheelSweepMetrics,
   isHardFocusLocked,
   resolveTimerState,
   shouldShowFullscreenOverlay,
+  shouldShowMiniPlayer,
+  switchTimerPhase,
 } from './focusTimerState';
 
-describe('focusTimerState persistence and hard/standard mode rules', () => {
-  it('locks pause/stop/minimize during hard mode focus, unlocks during break and in standard mode', () => {
-    expect(isHardFocusLocked({ timerRunning: true, phase: 'work', lockMode: 'hard' })).toBe(true);
-    expect(canPauseTimer({ timerRunning: true, phase: 'work', lockMode: 'hard' })).toBe(false);
-    expect(canStopOrResetTimer({ timerRunning: true, phase: 'work', lockMode: 'hard' })).toBe(false);
-    expect(canMinimizeFullscreen({ timerRunning: true, phase: 'work', lockMode: 'hard' })).toBe(false);
-    expect(
-      shouldShowFullscreenOverlay({
-        activeTab: 'timer',
-        timerRunning: true,
-        phase: 'work',
-        lockMode: 'hard',
-        fullscreenMinimized: true,
-      }),
-    ).toBe(true);
-
-    // During break in hard mode, user CAN stop and minimize
-    expect(isHardFocusLocked({ timerRunning: true, phase: 'break', lockMode: 'hard' })).toBe(false);
-    expect(canStopOrResetTimer({ timerRunning: true, phase: 'break', lockMode: 'hard' })).toBe(true);
-    expect(canMinimizeFullscreen({ timerRunning: true, phase: 'break', lockMode: 'hard' })).toBe(true);
-
-    // In standard mode, pause, stop, and minimize always work
-    expect(canPauseTimer({ timerRunning: true, phase: 'work', lockMode: 'standard' })).toBe(true);
-    expect(canStopOrResetTimer({ timerRunning: true, phase: 'work', lockMode: 'standard' })).toBe(true);
-    expect(canMinimizeFullscreen({ timerRunning: true, phase: 'work', lockMode: 'standard' })).toBe(true);
-    expect(
-      shouldShowFullscreenOverlay({
-        activeTab: 'timer',
-        timerRunning: true,
-        phase: 'work',
-        lockMode: 'standard',
-        fullscreenMinimized: true,
-      }),
-    ).toBe(false);
-  });
-
-  it('computes accurate timer completion percentage', () => {
-    expect(getTimerProgressPct({ preset: '25/5', phase: 'work' }, 15 * 60)).toBe(40);
-    expect(getTimerProgressPct({ preset: '25/5', phase: 'break' }, 2.5 * 60)).toBe(50);
-  });
-
-  it('continues counting down accurately across tab close and transitions to break when reopened', () => {
-    const start = Date.UTC(2026, 11, 20, 10, 0, 0);
-    const focusEnd = start + 25 * 60 * 1000;
-    const base = {
-      ...getDefaultPersistedTimerState(),
-      preset: '25/5' as const,
-      phase: 'work' as const,
+describe('focusTimerState', () => {
+  it('locks pause, stop, minimize, and mini-player during Hard Mode Focus but unlocks on Break', () => {
+    const base = getDefaultPersistedTimerState();
+    const hardFocus = {
+      ...base,
       lockMode: 'hard' as const,
+      phase: 'work' as const,
       timerRunning: true,
-      endAtMs: focusEnd,
-      activeCycleId: 'cycle-1',
+      endAtMs: Date.now() + 60_000,
     };
 
-    // Reopened 10 minutes into focus: 15 minutes left
-    const midFocus = resolveTimerState(base, start + 10 * 60 * 1000);
-    expect(midFocus.secondsLeft).toBe(15 * 60);
-    expect(midFocus.finishedWorkCycleId).toBeNull();
-    expect(midFocus.nextState.phase).toBe('work');
+    expect(isHardFocusLocked(hardFocus)).toBe(true);
+    expect(canPauseTimer(hardFocus)).toBe(false);
+    expect(canStopOrResetTimer(hardFocus)).toBe(false);
+    expect(canMinimizeFullscreen(hardFocus)).toBe(false);
+    expect(shouldShowFullscreenOverlay({ ...hardFocus, fullscreenMinimized: true })).toBe(true);
+    expect(shouldShowMiniPlayer({ ...hardFocus, fullscreenMinimized: true })).toBe(false);
 
-    // Reopened 27 minutes after start (2m into 5m break): enters break with 3m left and reports completed focus cycle
-    const midBreak = resolveTimerState(base, start + 27 * 60 * 1000);
-    expect(midBreak.finishedWorkCycleId).toBe('cycle-1');
-    expect(midBreak.nextState.phase).toBe('break');
-    expect(midBreak.nextState.timerRunning).toBe(true);
-    expect(midBreak.secondsLeft).toBe(3 * 60);
+    const hardShortBreak = { ...hardFocus, phase: 'short_break' as const };
+    expect(isHardFocusLocked(hardShortBreak)).toBe(false);
+    expect(canPauseTimer(hardShortBreak)).toBe(true);
+    expect(canStopOrResetTimer(hardShortBreak)).toBe(true);
+    expect(canMinimizeFullscreen(hardShortBreak)).toBe(true);
+    expect(shouldShowFullscreenOverlay({ ...hardShortBreak, fullscreenMinimized: true })).toBe(false);
+    expect(shouldShowMiniPlayer({ ...hardShortBreak, fullscreenMinimized: true })).toBe(true);
+  });
 
-    // Reopened 40 minutes later (after break ended too): resets cleanly to ready work state and logs work once
-    const afterAll = resolveTimerState(base, start + 40 * 60 * 1000);
-    expect(afterAll.finishedWorkCycleId).toBe('cycle-1');
-    expect(afterAll.nextState.phase).toBe('work');
-    expect(afterAll.nextState.timerRunning).toBe(false);
-    expect(afterAll.secondsLeft).toBe(25 * 60);
+  it('auto-triggers short breaks first and long break on every Nth completed focus session', () => {
+    expect(getNextBreakPhase(1, 4)).toBe('short_break');
+    expect(getNextBreakPhase(3, 4)).toBe('short_break');
+    expect(getNextBreakPhase(4, 4)).toBe('long_break');
+    expect(getNextBreakPhase(8, 4)).toBe('long_break');
+
+    const now = Date.now();
+    const base = getDefaultPersistedTimerState();
+    const almostLongBreak = {
+      ...base,
+      preset: '25/5' as const,
+      phase: 'work' as const,
+      longBreakInterval: 4,
+      sessionCounts: { ...base.sessionCounts, focus: 3 },
+      timerRunning: true,
+      endAtMs: now - 5_000,
+      activeCycleId: 'c4',
+    };
+
+    const res = resolveTimerState(almostLongBreak, now);
+    expect(res.finishedWorkCycleId).toBe('c4');
+    expect(res.transitionedBreakKind).toBe('long_break');
+    expect(res.nextState.phase).toBe('long_break');
+    expect(res.nextState.sessionCounts.focus).toBe(4);
+    expect(Math.round(res.secondsLeft)).toBe(15 * 60 - 5);
+  });
+
+  it('supports Stopwatch full-screen/mini-player and smooth wheel sweep math', () => {
+    const base = getDefaultPersistedTimerState();
+    const swActive = { ...base, activeTab: 'stopwatch' as const, swRunning: true };
+    expect(shouldShowFullscreenOverlay(swActive)).toBe(true);
+    expect(shouldShowMiniPlayer(swActive)).toBe(false);
+    expect(shouldShowFullscreenOverlay({ ...swActive, fullscreenMinimized: true })).toBe(false);
+    expect(shouldShowMiniPlayer({ ...swActive, fullscreenMinimized: true })).toBe(true);
+
+    const pomodoroHalf = getWheelSweepMetrics({ activeTab: 'timer', preset: '10m', phase: 'work' }, 300, 0);
+    expect(pomodoroHalf.pct).toBe(50);
+    expect(pomodoroHalf.angleDeg).toBe(180);
+
+    const swQuarter = getWheelSweepMetrics({ activeTab: 'stopwatch', preset: '25/5', phase: 'work' }, 0, 15_000);
+    expect(swQuarter.pct).toBe(25);
+    expect(swQuarter.angleDeg).toBe(90);
+
+    const switched = switchTimerPhase(base, 'long_break', true, 1_000_000);
+    expect(switched.nextState.phase).toBe('long_break');
+    expect(switched.secondsLeft).toBe(15 * 60);
   });
 });
