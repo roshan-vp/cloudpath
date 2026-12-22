@@ -1,4 +1,4 @@
-import { Flame, Shield, Snowflake, Volume2, VolumeX } from 'lucide-react';
+import { Shield, Snowflake, Volume2, VolumeX, X } from 'lucide-react';
 import {
   type StreakStats,
   type WeeklyFreezeThresholdHours,
@@ -118,17 +118,17 @@ export function StreakCard({
                     : `${day.date} · ${day.minutes}m logged`
                 }
                 className={`h-9 rounded-[10px] mb-1.5 transition flex items-center justify-center ${
-                  day.done
-                    ? 'bg-[#d6ff4d] text-[#0b0d12] font-semibold'
-                    : day.shielded
-                      ? 'bg-gradient-to-br from-sky-200 to-cyan-400 text-[#0b0d12] cp-ice-shimmer'
-                      : 'bg-white/20'
+                  day.shielded ? 'bg-gradient-to-br from-sky-200 to-cyan-400 text-[#0b0d12] cp-ice-shimmer' : 'bg-white/20'
                 } ${day.isToday ? 'ring-2 ring-white ring-offset-2 ring-offset-[#1569e3]' : ''}`}
               >
                 {day.shielded ? (
                   <Snowflake className="w-3.5 h-3.5" aria-hidden="true" />
                 ) : day.done ? (
-                  <Flame className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+                  <X
+                    className="w-5 h-5 text-[#ef4444] drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]"
+                    strokeWidth={3}
+                    aria-hidden="true"
+                  />
                 ) : null}
               </div>
               {day.label}
