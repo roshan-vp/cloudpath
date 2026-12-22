@@ -1,7 +1,13 @@
-import { LogOut, Moon, Settings, Sparkles, Sun } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { LogOut, Moon, Quote, Settings, Sparkles, Sun } from 'lucide-react';
 import type { CreateTaskInput } from '../hooks/useTasks';
 import type { DeadlineTaskLinks } from '../lib/deadlineLinks';
 import type { DirectionTrack } from '../lib/executionPlan';
+import {
+  fetchMultiTopicOnlineQuotes,
+  OFFLINE_FALLBACK_QUOTES,
+  type HeroQuote,
+} from '../lib/heroQuotes';
 import type { BotProfile, Deadline, SkillMastery, Task } from '../types';
 import { LiveClockDeadlines } from './LiveClockDeadlines';
 import { GlidingTabs, useMagnetic } from './MotionPrimitives';
@@ -62,6 +68,42 @@ export function HeroHeader({
   onCreateTaskFromDeadline,
 }: HeroHeaderProps) {
   const coachMagnet = useMagnetic<HTMLButtonElement>(0.26);
+  const [quotes, setQuotes] = useState<HeroQuote[]>(OFFLINE_FALLBACK_QUOTES);
+  const [quoteIdx, setQuoteIdx] = useState<number>(0);
+
+  // Fetch fresh multi-topic online quotes on mount and refresh pool when cycling near end
+  useEffect(() => {
+    let active = true;
+    void fetchMultiTopicOnlineQuotes().then((onlineQuotes) => {
+      if (!active || onlineQuotes.length === 0) return;
+      setQuotes(onlineQuotes);
+      setQuoteIdx(0);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Rotate hero quote quietly every 30s without displaying countdown metadata
+  useEffect(() => {
+    if (quotes.length <= 1) return;
+    const id = window.setInterval(() => {
+      setQuoteIdx((prev) => {
+        const next = (prev + 1) % quotes.length;
+        if (next === 0) {
+          void fetchMultiTopicOnlineQuotes().then((fresh) => {
+            if (fresh.length > 0 && fresh.some((q) => q.source === 'online')) {
+              setQuotes(fresh);
+            }
+          });
+        }
+        return next;
+      });
+    }, 30_000);
+    return () => window.clearInterval(id);
+  }, [quotes.length]);
+
+  const activeQuote = quotes[quoteIdx % quotes.length] ?? OFFLINE_FALLBACK_QUOTES[0];
   const activeDirection = direction ?? {
     primary: 'Cloud & DevOps',
     secondary: 'Linux & Networking',
@@ -70,11 +112,11 @@ export function HeroHeader({
   };
   const tickerItems =
     skills.length > 0
-      ? skills.map((s) => `${s.skill} (${s.level.replace(/_/g, ' ')})`)
+      ? skills.map((s) => s.skill)
       : [
-          `Primary: ${activeDirection.primary}`,
-          `Secondary: ${activeDirection.secondary}`,
-          `Supporting: ${activeDirection.supporting}`,
+          activeDirection.primary,
+          activeDirection.secondary,
+          activeDirection.supporting,
         ];
 
   return (
@@ -149,6 +191,31 @@ export function HeroHeader({
             </button>
           </div>
         </nav>
+
+        {/* Rotating Multi-Topic Hero Quote */}
+        <button
+          type="button"
+          onClick={() => setQuoteIdx((prev) => (prev + 1) % quotes.length)}
+          title="Next quote"
+          className="mt-3.5 w-full text-left rounded-2xl bg-[#04286e]/35 hover:bg-[#04286e]/45 border border-white/15 px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 transition cursor-pointer group"
+        >
+          <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+            <Quote
+              className="w-3.5 h-3.5 text-[#d6ff4d] shrink-0 mt-0.5 sm:mt-0 opacity-90"
+              aria-hidden="true"
+            />
+            <p
+              key={quoteIdx}
+              className="text-xs sm:text-[13px] text-white/95 leading-snug italic cp-wheel-enter"
+            >
+              “{activeQuote.text}”{' '}
+              <span className="not-italic font-medium text-white/75">— {activeQuote.author}</span>
+            </p>
+          </div>
+          <span className="self-end sm:self-center shrink-0 rounded-full bg-white/12 border border-white/15 px-2.5 py-0.5 mono-label text-[10px] text-[#d6ff4d] tracking-wider">
+            {activeQuote.topic}
+          </span>
+        </button>
       </header>
 
       {/* Sticky Section Navbar with gliding indicator pill */}
@@ -168,24 +235,6 @@ export function HeroHeader({
             }`
           }
         />
-      </div>
-
-      {/* Focused Option B Direction Strip + Ticker */}
-      <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5 text-[11px] font-mono">
-        <span className="px-2.5 py-0.5 rounded-full bg-[#d6ff4d] text-[#0b0d12] font-semibold">
-          Primary: {activeDirection.primary}
-        </span>
-        <span className="px-2.5 py-0.5 rounded-full bg-[var(--gray)] border border-[var(--line)] text-[var(--ink)]">
-          Secondary: {activeDirection.secondary}
-        </span>
-        <span className="px-2.5 py-0.5 rounded-full bg-[var(--gray)] border border-[var(--line)] text-[var(--mut)]">
-          Supporting: {activeDirection.supporting}
-        </span>
-        {activeDirection.activeProject.trim() && (
-          <span className="px-2.5 py-0.5 rounded-full bg-[#0a63e8]/15 border border-[#2a93fb]/35 text-[#0a63e8] dark:text-[#7cc6ff]">
-            Project: {activeDirection.activeProject}
-          </span>
-        )}
       </div>
 
       {/* Scrolling Skill Ticker */}
