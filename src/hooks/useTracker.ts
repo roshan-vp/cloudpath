@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { addDaysStr, computeStudyTotals, formatLocalDate, getWeekStartStr } from '../lib/dates';
-import { calculateStreakStats } from '../lib/streaks';
+import { calculateStreakStats, type WeeklyFreezeThresholdHours } from '../lib/streaks';
 import type {
   Checkin,
   DailyChecklistItem,
@@ -39,6 +39,7 @@ export function useTracker(
   userId: string | undefined,
   showToast: ShowToastFn,
   shieldDates: string[] = [],
+  weeklyAvgHoursRequired: WeeklyFreezeThresholdHours = 1.5,
 ) {
   const [checkins, setCheckins] = useState<Checkin[]>([]);
   const [checklist, setChecklist] = useState<DailyChecklistItem[]>([]);
@@ -120,15 +121,21 @@ export function useTracker(
     return recentWithAction?.tomorrow_action ?? '';
   }, [checkins, todayStr]);
 
-  const streakStats = useMemo(() => {
-    const doneDates = checkins.filter((c) => c.done).map((c) => c.date);
-    return calculateStreakStats(doneDates, todayStr, shieldDates);
-  }, [checkins, todayStr, shieldDates]);
-
   const studyTotals = useMemo(
     () => computeStudyTotals(focusSessions, new Date()),
     [focusSessions],
   );
+
+  const streakStats = useMemo(() => {
+    const doneDates = checkins.filter((c) => c.done).map((c) => c.date);
+    const badDayDates = checkins.filter((c) => c.bad_day).map((c) => c.date);
+    return calculateStreakStats(doneDates, todayStr, shieldDates, {
+      byDayMinutes: studyTotals.byDayMinutes,
+      dailyTargetMinutes: 120,
+      weeklyAvgHoursRequired,
+      badDayDates,
+    });
+  }, [checkins, todayStr, shieldDates, studyTotals.byDayMinutes, weeklyAvgHoursRequired]);
 
   const upsertTodayCheckin = useCallback(
     async (patch: Partial<Pick<Checkin, 'done' | 'bad_day' | 'learned' | 'tomorrow_action'>>) => {
@@ -184,23 +191,33 @@ export function useTracker(
 
   const toggleTodayDone = useCallback(async (): Promise<boolean> => {
     const nextDone = !todayCheckin?.done;
+    const reqMins = todayCheckin?.bad_day ? 10 : 120;
+    if (nextDone && streakStats.todayFocusMinutes < reqMins) {
+      const rem = reqMins - streakStats.todayFocusMinutes;
+      showToast({
+        message: `Need ${rem}m more timer work today for your ${todayCheckin?.bad_day ? '10m' : '2h'} streak.`,
+        variant: 'info',
+      });
+      return false;
+    }
     await upsertTodayCheckin({ done: nextDone });
     return nextDone;
-  }, [todayCheckin, upsertTodayCheckin]);
+  }, [todayCheckin, streakStats.todayFocusMinutes, upsertTodayCheckin, showToast]);
 
   const toggleBadDayMode = useCallback(() => {
     const nextBadDay = !todayCheckin?.bad_day;
+    const qualifiedBadDay = nextBadDay && streakStats.todayFocusMinutes >= 10;
     upsertTodayCheckin({
       bad_day: nextBadDay,
-      done: nextBadDay ? true : todayCheckin?.done ?? false,
+      done: qualifiedBadDay ? true : todayCheckin?.done ?? false,
     });
     showToast({
       message: nextBadDay
-        ? 'Bad-day 10-min mode active: 10 minutes today keeps your streak alive.'
+        ? 'Bad-day 10-min mode active: log 10 minutes on the timer to protect today.'
         : 'Exited 10-min mode.',
       variant: 'info',
     });
-  }, [todayCheckin, upsertTodayCheckin, showToast]);
+  }, [todayCheckin, streakStats.todayFocusMinutes, upsertTodayCheckin, showToast]);
 
   const toggleChecklistItem = useCallback(
     async (itemIndex: number): Promise<{ itemIndex: number; nextDone: boolean } | null> => {
@@ -260,10 +277,19 @@ export function useTracker(
         return null;
       }
       const saved = data as FocusSession;
-      setFocusSessions((prev) => [saved, ...prev]);
+      const nextSessions = [saved, ...focusSessions];
+      setFocusSessions(nextSessions);
+
+      // Automatically ignite today's checkin in DB once daily target (2h, or 10m in bad-day) is crossed
+      const nextTotals = computeStudyTotals(nextSessions, new Date());
+      const todayMins = Math.round(nextTotals.byDayMinutes[todayStr] ?? 0);
+      const targetMins = todayCheckin?.bad_day ? 10 : 120;
+      if (todayMins >= targetMins && !todayCheckin?.done) {
+        await upsertTodayCheckin({ done: true });
+      }
       return saved;
     },
-    [userId, showToast],
+    [userId, focusSessions, todayStr, todayCheckin, upsertTodayCheckin, showToast],
   );
 
   const saveWeeklyReview = useCallback(

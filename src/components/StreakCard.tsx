@@ -1,28 +1,46 @@
-import { Flame, Shield } from 'lucide-react';
-import type { StreakStats } from '../lib/streaks';
+import { Flame, Shield, Snowflake, Volume2, VolumeX } from 'lucide-react';
+import {
+  type StreakStats,
+  type WeeklyFreezeThresholdHours,
+} from '../lib/streaks';
+import { StreakFlameSvg } from './StreakCelebrationModal';
 
 interface StreakCardProps {
   stats: StreakStats;
   badDayActive: boolean;
+  soundMuted: boolean;
+  onToggleSound: () => void;
+  onChangeFreezeThreshold: (hours: WeeklyFreezeThresholdHours) => void;
   onToggleDone: () => void;
-  onToggleBadDay: () => void;
   onUseWeeklyShield?: () => void;
 }
 
 export function StreakCard({
   stats,
   badDayActive,
+  soundMuted,
+  onToggleSound,
+  onChangeFreezeThreshold,
   onToggleDone,
-  onToggleBadDay,
   onUseWeeklyShield,
 }: StreakCardProps) {
+  const dailyGoalMins = badDayActive ? 10 : stats.dailyTargetMinutes;
+  const pct = Math.min(100, Math.round((stats.todayFocusMinutes / dailyGoalMins) * 100));
+  const minsRemaining = Math.max(0, dailyGoalMins - stats.todayFocusMinutes);
+
   const message = stats.checkedToday
     ? badDayActive
-      ? 'Bad-day 10-min minimum logged. Streak protected.'
-      : 'Nice. You showed up today.'
+      ? 'Bad-day 10-min minimum verified. Streak lit.'
+      : '2+ hours of timer work logged today. Flame lit!'
     : stats.missedYesterday
-      ? 'You missed yesterday. Do 10 minutes now so you never miss twice.'
-      : 'Start with just 10 minutes. That counts.';
+      ? stats.canUseShield
+        ? `Missed yesterday — your ${stats.weeklyAvgHours}h/day avg earned a Freeze!`
+        : stats.shieldUsedThisWeek
+          ? `Yesterday protected by Streak Freeze. Log ${minsRemaining}m today!`
+          : `Missed yesterday (weekly avg ${stats.weeklyAvgHours}h < ${stats.weeklyAvgHoursRequired}h). Complete ${minsRemaining}m today.`
+      : minsRemaining > 0
+        ? `${minsRemaining}m more on Focus Timer or Stopwatch to ignite today's 2h streak.`
+        : '2h target reached — ignite today!';
 
   return (
     <div
@@ -30,12 +48,33 @@ export function StreakCard({
       style={{ background: 'linear-gradient(160deg, #2a93fb, #0b57d6)' }}
     >
       <div>
-        <span className="mono-label opacity-90">Current streak</span>
-        <div className="font-medium text-7xl sm:text-8xl tracking-[-0.06em] leading-none mt-2">
-          {stats.current}
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <span className="mono-label opacity-90">Verified Timer Streak</span>
+            <div className="flex items-end gap-3 mt-1.5">
+              <div className="font-medium text-7xl sm:text-8xl tracking-[-0.06em] leading-none">
+                {stats.current}
+              </div>
+              <div className={stats.checkedToday ? 'cp-flame-flicker pb-1' : 'opacity-80 pb-1'}>
+                <StreakFlameSvg ignited={stats.checkedToday} className="w-12 h-14" />
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={onToggleSound}
+              title={soundMuted ? 'Unmute streak sound' : 'Mute streak sound'}
+              aria-label={soundMuted ? 'Unmute streak sound' : 'Mute streak sound'}
+              className="p-2 rounded-full bg-white/15 hover:bg-white/25 text-white transition"
+            >
+              {soundMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+            </button>
+          </div>
         </div>
 
-        <div className="flex gap-6 my-4">
+        <div className="flex gap-6 my-3.5">
           <div>
             <b className="block font-medium text-2xl tracking-tight">{stats.best}</b>
             <span className="mono-label opacity-75">Best</span>
@@ -44,24 +83,53 @@ export function StreakCard({
             <b className="block font-medium text-2xl tracking-tight">{stats.total}</b>
             <span className="mono-label opacity-75">Total days</span>
           </div>
+          <div>
+            <b className="block font-medium text-2xl tracking-tight">{stats.weeklyAvgHours}h</b>
+            <span className="mono-label opacity-75">7d Avg/day</span>
+          </div>
         </div>
 
-        <p className="text-sm opacity-95 min-h-[3rem]">{message}</p>
+        {/* Today's 2-Hour Verified Progress Bar */}
+        <div className="rounded-2xl bg-[#04286e]/40 border border-white/15 p-3 space-y-1.5 mb-3">
+          <div className="flex items-center justify-between text-[11px] font-mono">
+            <span>
+              Today: {stats.todayFocusMinutes}m / {dailyGoalMins}m
+            </span>
+            <span className="text-[#d6ff4d] font-semibold">{pct}%</span>
+          </div>
+          <div className="h-2 rounded-full bg-white/15 overflow-hidden">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-[#d6ff4d] to-[#fbbf24] transition-all duration-300"
+              style={{ width: `${Math.max(stats.todayFocusMinutes > 0 ? 4 : 0, pct)}%` }}
+            />
+          </div>
+        </div>
 
-        <div className="flex gap-1.5 my-5">
+        <p className="text-xs sm:text-sm opacity-95 min-h-[2.5rem] leading-snug">{message}</p>
+
+        {/* 7-Day Strip with Frosted Ice Freeze Pills */}
+        <div className="flex gap-1.5 my-4">
           {stats.last7Days.map((day) => (
             <div key={day.date} className="flex-1 text-center text-[0.68rem] mono-label opacity-90">
               <div
-                title={day.shielded ? `${day.date} (Shielded)` : day.date}
+                title={
+                  day.shielded
+                    ? `${day.date} · Frozen by weekly avg`
+                    : `${day.date} · ${day.minutes}m logged`
+                }
                 className={`h-9 rounded-[10px] mb-1.5 transition flex items-center justify-center ${
                   day.done
-                    ? 'bg-[#d6ff4d] text-[#0b0d12]'
+                    ? 'bg-[#d6ff4d] text-[#0b0d12] font-semibold'
                     : day.shielded
-                      ? 'bg-sky-200/90 text-[#0b0d12]'
+                      ? 'bg-gradient-to-br from-sky-200 to-cyan-400 text-[#0b0d12] cp-ice-shimmer'
                       : 'bg-white/20'
                 } ${day.isToday ? 'ring-2 ring-white ring-offset-2 ring-offset-[#1569e3]' : ''}`}
               >
-                {day.shielded && <Shield className="w-3.5 h-3.5" aria-hidden="true" />}
+                {day.shielded ? (
+                  <Snowflake className="w-3.5 h-3.5" aria-hidden="true" />
+                ) : day.done ? (
+                  <Flame className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+                ) : null}
               </div>
               {day.label}
             </div>
@@ -76,40 +144,59 @@ export function StreakCard({
           className={`w-full py-3.5 px-5 rounded-full mono-label font-semibold transition ${
             stats.checkedToday
               ? 'bg-white text-[#0b0d12] hover:bg-white/90'
-              : 'bg-[#d6ff4d] text-[#0b0d12] hover:brightness-95'
+              : stats.todayFocusMinutes >= dailyGoalMins
+                ? 'bg-[#d6ff4d] text-[#0b0d12] hover:brightness-95'
+                : 'bg-white/20 text-white hover:bg-white/30'
           }`}
         >
-          {stats.checkedToday ? 'Done today ✓ Tap to undo' : 'Mark today as done'}
+          {stats.checkedToday
+            ? '2h Streak Lit ✓'
+            : stats.todayFocusMinutes >= dailyGoalMins
+              ? 'Ignite Today’s Streak 🔥'
+              : `Log ${minsRemaining}m timer work to ignite`}
         </button>
 
-        <button
-          type="button"
-          onClick={onToggleBadDay}
-          className={`w-full py-2.5 px-4 rounded-full mono-label text-xs inline-flex items-center justify-center gap-1.5 border transition ${
-            badDayActive
-              ? 'bg-[#0b0d12] text-[#d6ff4d] border-[#0b0d12]'
-              : 'border-white/40 text-white hover:bg-white/10'
-          }`}
-        >
-          <Flame className="w-3.5 h-3.5" />
-          {badDayActive ? 'Bad-day 10 min mode ON' : 'Bad day? Shrink goal to 10 min'}
-        </button>
-
-        {stats.canUseShield && onUseWeeklyShield ? (
-          <button
-            type="button"
-            onClick={onUseWeeklyShield}
-            className="w-full py-2 px-4 rounded-full mono-label text-[11px] inline-flex items-center justify-center gap-1.5 bg-white/15 hover:bg-white/25 text-white transition"
-          >
-            <Shield className="w-3.5 h-3.5" />
-            Use free weekly Streak Shield
-          </button>
-        ) : (
-          <div className="text-center text-[11px] text-white/75 flex items-center justify-center gap-1 pt-0.5">
-            <Shield className="w-3 h-3" />
-            {stats.shieldUsedThisWeek ? 'Weekly shield used' : '1 free streak shield/week'}
+        {/* Earned Streak Freeze Status + Weekly Avg Gate Selector */}
+        <div className="rounded-2xl bg-[#04286e]/40 border border-white/15 px-3 py-2 space-y-1.5">
+          <div className="flex items-center justify-between gap-2 text-[11px]">
+            <span className="inline-flex items-center gap-1 text-white/90 font-medium">
+              <Shield className="w-3.5 h-3.5 text-[#7cc6ff]" />
+              {stats.shieldUsedThisWeek
+                ? 'Weekly Freeze used'
+                : stats.freezeQualified
+                  ? 'Freeze Armed ❄️'
+                  : `Freeze locked (< ${stats.weeklyAvgHoursRequired}h avg)`}
+            </span>
+            <div className="inline-flex rounded-full bg-black/25 p-0.5 text-[10px] font-mono">
+              {([1, 1.5] as WeeklyFreezeThresholdHours[]).map((hrs) => (
+                <button
+                  key={hrs}
+                  type="button"
+                  onClick={() => onChangeFreezeThreshold(hrs)}
+                  title={`Require ${hrs}h/day weekly average to earn Streak Freeze`}
+                  className={`px-1.5 py-0.5 rounded-full transition ${
+                    stats.weeklyAvgHoursRequired === hrs
+                      ? 'bg-[#d6ff4d] text-[#0b0d12] font-semibold'
+                      : 'text-white/75 hover:text-white'
+                  }`}
+                >
+                  {hrs}h+
+                </button>
+              ))}
+            </div>
           </div>
-        )}
+
+          {stats.canUseShield && onUseWeeklyShield && (
+            <button
+              type="button"
+              onClick={onUseWeeklyShield}
+              className="w-full py-1.5 px-3 rounded-full mono-label text-[10px] inline-flex items-center justify-center gap-1.5 bg-[#7cc6ff] text-[#0b0d12] font-semibold hover:brightness-105 transition"
+            >
+              <Snowflake className="w-3 h-3" />
+              Apply Earned Streak Freeze for yesterday
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

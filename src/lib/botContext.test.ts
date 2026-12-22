@@ -36,6 +36,11 @@ describe('bot context and dynamic prompts', () => {
         missedYesterday: false,
         canUseShield: false,
         shieldUsedThisWeek: false,
+        todayFocusMinutes: 25,
+        dailyTargetMinutes: 120,
+        weeklyAvgHours: 2.5,
+        weeklyAvgHoursRequired: 1.5 as const,
+        freezeQualified: true,
         last7Days: [],
       },
       studyTotals: {
