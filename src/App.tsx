@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ChecklistCard } from './components/ChecklistCard';
 import { CoachDrawer } from './components/CoachDrawer';
 import { DailyBriefingCard } from './components/DailyBriefingCard';
 import { DoThisNowCard } from './components/DoThisNowCard';
+import { FocusFullscreenOverlay } from './components/FocusFullscreenOverlay';
+import { FocusMiniPlayer } from './components/FocusMiniPlayer';
 import { FocusTimerCard, type ExternalFocusTrigger } from './components/FocusTimerCard';
 import { HeroHeader, type AppTab } from './components/HeroHeader';
 import { LearningLabSection } from './components/LearningLabSection';
@@ -11,11 +12,13 @@ import { AppBootSkeleton } from './components/MotionPrimitives';
 import { RecoverySection } from './components/RecoverySection';
 import { SettingsModal } from './components/SettingsModal';
 import { StreakCard } from './components/StreakCard';
+import { StreakCelebrationModal } from './components/StreakCelebrationModal';
 import { TasksBoard } from './components/TasksBoard';
 import { ToastContainer } from './components/ToastContainer';
 import { WeeklyReviewSection } from './components/WeeklyReviewSection';
 import { useAuth } from './hooks/useAuth';
 import { useCoach } from './hooks/useCoach';
+import { useFocusEngine } from './hooks/useFocusEngine';
 import { useLearningLab } from './hooks/useLearningLab';
 import { useRecovery } from './hooks/useRecovery';
 import { useTasks } from './hooks/useTasks';
@@ -40,6 +43,12 @@ import {
   type EffortBucket,
   type ExecutionPlanState,
 } from './lib/executionPlan';
+import {
+  loadFreezeThresholdHours,
+  saveFreezeThresholdHours,
+  type WeeklyFreezeThresholdHours,
+} from './lib/streaks';
+import { isStreakSoundMuted, setStreakSoundMuted } from './lib/streakSound';
 import type { ConfidenceLevel, ReviewRating } from './lib/sm2';
 import { exportBackupJson, exportTasksCsv } from './lib/exportData';
 import type { CoachMode, Flashcard, ProposedAction, Task } from './types';
@@ -57,6 +66,12 @@ export default function App() {
   const [sessionOutputType, setSessionOutputType] = useState('Built / improved feature');
   const [attemptedBeforeTutorial, setAttemptedBeforeTutorial] = useState(true);
   const [focusTrigger, setFocusTrigger] = useState<ExternalFocusTrigger | null>(null);
+  const [freezeThresholdHours, setFreezeThresholdHours] = useState<WeeklyFreezeThresholdHours>(() =>
+    loadFreezeThresholdHours(),
+  );
+  const [celebrationVariant, setCelebrationVariant] = useState<'ignite' | 'freeze' | null>(null);
+  const [soundMuted, setSoundMuted] = useState<boolean>(() => isStreakSoundMuted());
+  const [autoFreezeAttemptedDate, setAutoFreezeAttemptedDate] = useState<string>('');
   const [executionState, setExecutionState] = useState<ExecutionPlanState>(() =>
     loadExecutionState(),
   );
@@ -74,7 +89,12 @@ export default function App() {
   const userId = user?.id;
   const userSettings = useUserSettings(userId, showToast);
   const tasksApi = useTasks(userId, showToast);
-  const tracker = useTracker(userId, showToast, userSettings.streakShieldsUsed);
+  const tracker = useTracker(
+    userId,
+    showToast,
+    userSettings.streakShieldsUsed,
+    freezeThresholdHours,
+  );
   const learning = useLearningLab(userId, showToast);
   const recovery = useRecovery(userId, showToast);
   const coach = useCoach(userId, showToast, {
@@ -126,15 +146,9 @@ export default function App() {
   );
 
   const handleToggleTodayDone = useCallback(async () => {
-    await tracker.toggleTodayDone();
+    const nextDone = await tracker.toggleTodayDone();
+    if (nextDone) setCelebrationVariant('ignite');
   }, [tracker]);
-
-  const handleToggleChecklistItem = useCallback(
-    async (itemIndex: number) => {
-      await tracker.toggleChecklistItem(itemIndex);
-    },
-    [tracker],
-  );
 
   const handleSessionComplete = useCallback(
     async (params: {
@@ -144,6 +158,13 @@ export default function App() {
       taskId?: string | null;
       effortBucket?: EffortBucket;
     }) => {
+      const wasCheckedBefore = tracker.streakStats.checkedToday;
+      const prevMins = tracker.streakStats.todayFocusMinutes;
+      const targetMins = tracker.todayCheckin?.bad_day ? 10 : 120;
+      const addedMins = Math.round(
+        params.durationSeconds > 0 ? params.durationSeconds / 60 : params.minutes,
+      );
+
       const saved = await tracker.addFocusSession(params);
       if (saved && params.effortBucket) {
         updateExecutionState((prev) => ({
@@ -154,10 +175,34 @@ export default function App() {
           },
         }));
       }
+      if (saved && !wasCheckedBefore && prevMins < targetMins && prevMins + addedMins >= targetMins) {
+        setCelebrationVariant('ignite');
+      }
       return saved;
     },
     [tracker, updateExecutionState],
   );
+
+  useEffect(() => {
+    if (
+      tracker.loading ||
+      userSettings.loading ||
+      !tracker.streakStats.canUseShield ||
+      autoFreezeAttemptedDate === tracker.yesterdayStr
+    ) {
+      return;
+    }
+    setAutoFreezeAttemptedDate(tracker.yesterdayStr);
+    void userSettings.activateWeeklyShield(tracker.yesterdayStr).then((ok) => {
+      if (ok) setCelebrationVariant('freeze');
+    });
+  }, [
+    tracker.loading,
+    tracker.streakStats.canUseShield,
+    tracker.yesterdayStr,
+    userSettings,
+    autoFreezeAttemptedDate,
+  ]);
 
   const handleToggleTaskComplete = useCallback(
     async (id: string) => {
@@ -192,6 +237,48 @@ export default function App() {
       await tracker.saveWeeklyReview(content);
     },
     [tracker],
+  );
+
+  const handleAfterWorkSession = useCallback((linkedTitle: string) => {
+    setRecallPromptTask(linkedTitle);
+  }, []);
+
+  const focusEngine = useFocusEngine({
+    tasks: tasksApi.tasks,
+    externalTrigger: focusTrigger,
+    onSessionComplete: handleSessionComplete,
+    onAfterWorkSession: handleAfterWorkSession,
+  });
+
+  const handleToggleSubtask = useCallback(
+    async (task: Task, subtaskId: string) => {
+      const nextSubs = (task.subtasks ?? []).map((s) =>
+        s.id === subtaskId ? { ...s, done: !s.done } : s,
+      );
+      await tasksApi.updateTask(task.id, { subtasks: nextSubs });
+    },
+    [tasksApi],
+  );
+
+  const handleParkFocusThought = useCallback(
+    async (thought: string, linkedTask: Task | null) => {
+      if (linkedTask) {
+        const existing = linkedTask.notes?.trim() ?? '';
+        const nextNotes = existing ? `${existing}\n• ${thought}` : `• ${thought}`;
+        await tasksApi.updateTask(linkedTask.id, { notes: nextNotes });
+        showToast({
+          message: `Parked note onto "${linkedTask.title}"`,
+          variant: 'info',
+        });
+      } else {
+        await learning.addLearningLog('Parked Focus Thought', thought);
+        showToast({
+          message: 'Thought parked in Learning Lab log',
+          variant: 'info',
+        });
+      }
+    },
+    [tasksApi, learning, showToast],
   );
 
   useEffect(() => {
@@ -334,67 +421,38 @@ export default function App() {
                 onGenerate={coach.fetchOrGenerateBriefing}
               />
 
-              {/* Bento Grid: Streak + Checklist + Merged Timer/Stopwatch */}
+              {/* Bento Grid: Streak + Merged Timer/Stopwatch */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
-                <div className="lg:col-span-4 flex">
+                <div className="lg:col-span-6 flex">
                   <div className="w-full flex">
                     <StreakCard
                       stats={tracker.streakStats}
                       badDayActive={Boolean(tracker.todayCheckin?.bad_day)}
+                      soundMuted={soundMuted}
+                      onToggleSound={() => {
+                        const next = !soundMuted;
+                        setSoundMuted(next);
+                        setStreakSoundMuted(next);
+                      }}
+                      onChangeFreezeThreshold={(hrs) => {
+                        setFreezeThresholdHours(hrs);
+                        saveFreezeThresholdHours(hrs);
+                      }}
                       onToggleDone={handleToggleTodayDone}
-                      onToggleBadDay={tracker.toggleBadDayMode}
-                      onUseWeeklyShield={() =>
-                        userSettings.activateWeeklyShield(tracker.yesterdayStr)
-                      }
+                      onUseWeeklyShield={async () => {
+                        const ok = await userSettings.activateWeeklyShield(tracker.yesterdayStr);
+                        if (ok) setCelebrationVariant('freeze');
+                      }}
                     />
                   </div>
                 </div>
 
-                <div className="lg:col-span-4 flex">
-                  <div className="w-full flex">
-                    <ChecklistCard
-                      items={userSettings.checklistItems}
-                      checklist={tracker.checklist}
-                      todayCheckin={tracker.todayCheckin}
-                      yesterdayTomorrowAction={tracker.yesterdayTomorrowAction}
-                      badDayActive={Boolean(tracker.todayCheckin?.bad_day)}
-                      onToggleItem={handleToggleChecklistItem}
-                      onUpdateCheckinText={tracker.upsertTodayCheckin}
-                      onOpenRecallModal={() => setRecallPromptTask('Today study recall')}
-                      onOpenSettings={() => setSettingsOpen(true)}
-                    />
-                  </div>
-                </div>
-
-                <div className="lg:col-span-4 flex">
+                <div className="lg:col-span-6 flex">
                   <div className="w-full flex">
                     <FocusTimerCard
                       tasks={tasksApi.tasks}
                       studyTotals={tracker.studyTotals}
-                      externalTrigger={focusTrigger}
-                      onSessionComplete={handleSessionComplete}
-                      onAfterWorkSession={(title) => setRecallPromptTask(title)}
-                      onUpdateTask={tasksApi.updateTask}
-                      onCompleteTask={handleToggleTaskComplete}
-                      onParkThought={async (thought, linkedTask) => {
-                        if (linkedTask) {
-                          const existing = linkedTask.notes?.trim() ?? '';
-                          const nextNotes = existing
-                            ? `${existing}\n• ${thought}`
-                            : `• ${thought}`;
-                          await tasksApi.updateTask(linkedTask.id, { notes: nextNotes });
-                          showToast({
-                            message: `Parked note onto "${linkedTask.title}"`,
-                            variant: 'info',
-                          });
-                        } else {
-                          await learning.addLearningLog('Parked Focus Thought', thought);
-                          showToast({
-                            message: 'Thought parked in Learning Lab log',
-                            variant: 'info',
-                          });
-                        }
-                      }}
+                      engine={focusEngine}
                     />
                   </div>
                 </div>
@@ -648,6 +706,60 @@ export default function App() {
             todayStr,
           );
         }}
+      />
+
+      <StreakCelebrationModal
+        open={celebrationVariant !== null}
+        variant={celebrationVariant ?? 'ignite'}
+        stats={tracker.streakStats}
+        onClose={() => setCelebrationVariant(null)}
+      />
+
+      <FocusFullscreenOverlay
+        open={focusEngine.showFullscreen}
+        timerState={focusEngine.timerState}
+        timeText={focusEngine.timeText}
+        secondsLeft={focusEngine.secondsLeft}
+        elapsedMs={focusEngine.elapsedMs}
+        stopwatchText={focusEngine.stopwatchText}
+        todayFocusSeconds={tracker.studyTotals.todaySeconds}
+        savingSw={focusEngine.savingSw}
+        linkedTask={focusEngine.linkedTask}
+        activeQuote={focusEngine.activeQuote}
+        pipOpen={focusEngine.pipOpen}
+        onPauseResume={focusEngine.toggleTimer}
+        onStop={focusEngine.stopTimer}
+        onSkipBreak={focusEngine.skipBreak}
+        onSelectPhase={focusEngine.setPhase}
+        onChangeLongBreakInterval={focusEngine.setLongBreakInterval}
+        onMinimize={focusEngine.minimizeFullscreen}
+        onCycleQuote={focusEngine.cycleQuote}
+        onTogglePip={() => void focusEngine.togglePip()}
+        onSwStartPause={focusEngine.swStartPause}
+        onSwLap={focusEngine.swLap}
+        onSwReset={focusEngine.swReset}
+        onSwLog={() => void focusEngine.logStopwatch()}
+        onToggleSubtask={handleToggleSubtask}
+        onCompleteLinkedTask={handleToggleTaskComplete}
+        onParkThought={handleParkFocusThought}
+      />
+
+      <FocusMiniPlayer
+        visible={focusEngine.showMiniPlayer}
+        timerState={focusEngine.timerState}
+        timeText={focusEngine.timeText}
+        stopwatchText={focusEngine.stopwatchText}
+        secondsLeft={focusEngine.secondsLeft}
+        elapsedMs={focusEngine.elapsedMs}
+        linkedTask={focusEngine.linkedTask}
+        pipOpen={focusEngine.pipOpen}
+        onTogglePlayPause={
+          focusEngine.timerState.activeTab === 'stopwatch'
+            ? focusEngine.swStartPause
+            : focusEngine.toggleTimer
+        }
+        onExpand={focusEngine.expandFullscreen}
+        onTogglePip={() => void focusEngine.togglePip()}
       />
 
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
