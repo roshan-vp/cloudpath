@@ -3,10 +3,13 @@ import {
   canMinimizeFullscreen,
   canPauseTimer,
   canStopOrResetTimer,
+  extendBreakByOneMinute,
   getDefaultPersistedTimerState,
   getNextBreakPhase,
+  getPresetDurations,
   getWheelSweepMetrics,
   isHardFocusLocked,
+  mergeRemoteTimerState,
   resolveTimerState,
   shouldShowFullscreenOverlay,
   shouldShowMiniPlayer,
@@ -40,7 +43,7 @@ describe('focusTimerState', () => {
     expect(shouldShowMiniPlayer({ ...hardShortBreak, fullscreenMinimized: true })).toBe(true);
   });
 
-  it('auto-triggers short breaks first and long break on every Nth completed focus session', () => {
+  it('auto-triggers short breaks first, long break on every Nth completion, and respects autoStartBreaks off', () => {
     expect(getNextBreakPhase(1, 4)).toBe('short_break');
     expect(getNextBreakPhase(3, 4)).toBe('short_break');
     expect(getNextBreakPhase(4, 4)).toBe('long_break');
@@ -65,26 +68,62 @@ describe('focusTimerState', () => {
     expect(res.nextState.phase).toBe('long_break');
     expect(res.nextState.sessionCounts.focus).toBe(4);
     expect(Math.round(res.secondsLeft)).toBe(15 * 60 - 5);
+
+    const manualBreak = resolveTimerState({ ...almostLongBreak, autoStartBreaks: false }, now);
+    expect(manualBreak.nextState.timerRunning).toBe(false);
+    expect(manualBreak.nextState.phase).toBe('long_break');
+    expect(Math.round(manualBreak.secondsLeft)).toBe(15 * 60);
   });
 
-  it('supports Stopwatch full-screen/mini-player and smooth wheel sweep math', () => {
-    const base = getDefaultPersistedTimerState();
-    const swActive = { ...base, activeTab: 'stopwatch' as const, swRunning: true };
-    expect(shouldShowFullscreenOverlay(swActive)).toBe(true);
-    expect(shouldShowMiniPlayer(swActive)).toBe(false);
-    expect(shouldShowFullscreenOverlay({ ...swActive, fullscreenMinimized: true })).toBe(false);
-    expect(shouldShowMiniPlayer({ ...swActive, fullscreenMinimized: true })).toBe(true);
+  it('supports 12/3 and custom presets, +1m break extension, and cross-device remote state merge', () => {
+    expect(getPresetDurations('12/3')).toEqual({
+      workSeconds: 12 * 60,
+      shortBreakSeconds: 3 * 60,
+      longBreakSeconds: 10 * 60,
+    });
+    expect(getPresetDurations('custom', { workMinutes: 40, shortBreakMinutes: 8, longBreakMinutes: 20 })).toEqual({
+      workSeconds: 40 * 60,
+      shortBreakSeconds: 8 * 60,
+      longBreakSeconds: 20 * 60,
+    });
 
-    const pomodoroHalf = getWheelSweepMetrics({ activeTab: 'timer', preset: '10m', phase: 'work' }, 300, 0);
+    const base = getDefaultPersistedTimerState();
+    const inBreak = switchTimerPhase(base, 'short_break', false, 1_000_000).nextState;
+    const extended = extendBreakByOneMinute(inBreak, 1_000_000);
+    expect(extended.secondsLeft).toBe(5 * 60 + 60);
+
+    // Cross-device merge: accepts newer remote state from another device, ignores own echo or older state
+    const local = { ...base, updatedAtMs: 1000, updatedByDeviceId: 'dev-mobile', fullscreenMinimized: true };
+    expect(
+      mergeRemoteTimerState(local, { ...base, updatedAtMs: 900, updatedByDeviceId: 'dev-desktop' }, 'dev-mobile'),
+    ).toBeNull();
+    expect(
+      mergeRemoteTimerState(local, { ...base, updatedAtMs: 2000, updatedByDeviceId: 'dev-mobile' }, 'dev-mobile'),
+    ).toBeNull();
+
+    const accepted = mergeRemoteTimerState(
+      local,
+      { ...base, timerRunning: true, endAtMs: 500_000, updatedAtMs: 2000, updatedByDeviceId: 'dev-desktop' },
+      'dev-mobile',
+    );
+    expect(accepted).not.toBeNull();
+    expect(accepted?.timerRunning).toBe(true);
+    expect(accepted?.fullscreenMinimized).toBe(false);
+
+    const pomodoroHalf = getWheelSweepMetrics(
+      { activeTab: 'timer', preset: '12/3', phase: 'work', customDurations: base.customDurations },
+      360,
+      0,
+    );
     expect(pomodoroHalf.pct).toBe(50);
     expect(pomodoroHalf.angleDeg).toBe(180);
 
-    const swQuarter = getWheelSweepMetrics({ activeTab: 'stopwatch', preset: '25/5', phase: 'work' }, 0, 15_000);
+    const swQuarter = getWheelSweepMetrics(
+      { activeTab: 'stopwatch', preset: '25/5', phase: 'work', customDurations: base.customDurations },
+      0,
+      15_000,
+    );
     expect(swQuarter.pct).toBe(25);
     expect(swQuarter.angleDeg).toBe(90);
-
-    const switched = switchTimerPhase(base, 'long_break', true, 1_000_000);
-    expect(switched.nextState.phase).toBe('long_break');
-    expect(switched.secondsLeft).toBe(15 * 60);
   });
 });

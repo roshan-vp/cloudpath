@@ -241,6 +241,7 @@ export default function App() {
   }, []);
 
   const focusEngine = useFocusEngine({
+    userId,
     tasks: tasksApi.tasks,
     externalTrigger: focusTrigger,
     onSessionComplete: handleSessionComplete,
@@ -707,11 +708,15 @@ export default function App() {
         linkedTask={focusEngine.linkedTask}
         activeQuote={focusEngine.activeQuote}
         pipOpen={focusEngine.pipOpen}
+        syncStatus={focusEngine.syncStatus}
         onPauseResume={focusEngine.toggleTimer}
         onStop={focusEngine.stopTimer}
         onSkipBreak={focusEngine.skipBreak}
+        onAddOneMinuteBreak={focusEngine.addOneMinuteBreak}
         onSelectPhase={focusEngine.setPhase}
         onChangeLongBreakInterval={focusEngine.setLongBreakInterval}
+        onToggleSound={() => focusEngine.setSoundEnabled(!focusEngine.timerState.soundEnabled)}
+        onRecordDistraction={focusEngine.recordDistraction}
         onMinimize={focusEngine.minimizeFullscreen}
         onCycleQuote={focusEngine.cycleQuote}
         onTogglePip={() => void focusEngine.togglePip()}

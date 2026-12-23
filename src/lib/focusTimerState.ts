@@ -1,9 +1,15 @@
 import type { EffortBucket } from './executionPlan';
 import { formatLocalDate } from './dates';
 
-export type TimerPreset = '10m' | '25/5' | '50/10';
+export type TimerPreset = '12/3' | '25/5' | '50/10' | 'custom';
 export type TimerPhase = 'work' | 'short_break' | 'long_break';
 export type TimerLockMode = 'standard' | 'hard';
+
+export interface CustomTimerDurations {
+  workMinutes: number;
+  shortBreakMinutes: number;
+  longBreakMinutes: number;
+}
 
 export interface SessionCycleCounts {
   date: string;
@@ -15,14 +21,20 @@ export interface SessionCycleCounts {
 export interface PersistedTimerState {
   activeTab: 'timer' | 'stopwatch';
   preset: TimerPreset;
+  customDurations: CustomTimerDurations;
   phase: TimerPhase;
   lockMode: TimerLockMode;
   longBreakInterval: number;
+  autoStartBreaks: boolean;
+  autoStartFocus: boolean;
+  soundEnabled: boolean;
   sessionCounts: SessionCycleCounts;
   timerRunning: boolean;
   fullscreenMinimized: boolean;
   endAtMs: number;
   pausedSecondsLeft: number;
+  pausesCount: number;
+  distractionsCount: number;
   linkedTaskId: string;
   effortBucket: EffortBucket;
   loggedCycleId: string | null;
@@ -31,6 +43,8 @@ export interface PersistedTimerState {
   swBaseMs: number;
   swStartAtMs: number;
   swLaps: string[];
+  updatedAtMs: number;
+  updatedByDeviceId: string;
 }
 
 const STORAGE_KEY = 'cloudpath:focus-timer-v1';
@@ -39,22 +53,49 @@ export function isBreakPhase(phase: TimerPhase): boolean {
   return phase === 'short_break' || phase === 'long_break';
 }
 
-export function getPresetDurations(preset: TimerPreset): {
+export function clampCustomDurations(
+  custom?: Partial<CustomTimerDurations>,
+): CustomTimerDurations {
+  const clamp = (v: unknown, min: number, max: number, fallback: number) =>
+    typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : fallback;
+  return {
+    workMinutes: clamp(custom?.workMinutes, 1, 180, 25),
+    shortBreakMinutes: clamp(custom?.shortBreakMinutes, 1, 30, 5),
+    longBreakMinutes: clamp(custom?.longBreakMinutes, 5, 60, 15),
+  };
+}
+
+export function getPresetDurations(
+  preset: TimerPreset,
+  custom?: Partial<CustomTimerDurations>,
+): {
   workSeconds: number;
   shortBreakSeconds: number;
   longBreakSeconds: number;
 } {
-  if (preset === '10m') {
-    return { workSeconds: 10 * 60, shortBreakSeconds: 2 * 60, longBreakSeconds: 8 * 60 };
+  if (preset === '12/3') {
+    return { workSeconds: 12 * 60, shortBreakSeconds: 3 * 60, longBreakSeconds: 10 * 60 };
   }
   if (preset === '50/10') {
     return { workSeconds: 50 * 60, shortBreakSeconds: 10 * 60, longBreakSeconds: 25 * 60 };
   }
+  if (preset === 'custom') {
+    const c = clampCustomDurations(custom);
+    return {
+      workSeconds: c.workMinutes * 60,
+      shortBreakSeconds: c.shortBreakMinutes * 60,
+      longBreakSeconds: c.longBreakMinutes * 60,
+    };
+  }
   return { workSeconds: 25 * 60, shortBreakSeconds: 5 * 60, longBreakSeconds: 15 * 60 };
 }
 
-export function getPhaseDurationSeconds(preset: TimerPreset, phase: TimerPhase): number {
-  const { workSeconds, shortBreakSeconds, longBreakSeconds } = getPresetDurations(preset);
+export function getPhaseDurationSeconds(
+  preset: TimerPreset,
+  phase: TimerPhase,
+  custom?: Partial<CustomTimerDurations>,
+): number {
+  const { workSeconds, shortBreakSeconds, longBreakSeconds } = getPresetDurations(preset, custom);
   if (phase === 'short_break') return shortBreakSeconds;
   if (phase === 'long_break') return longBreakSeconds;
   return workSeconds;
@@ -89,14 +130,20 @@ export function getDefaultPersistedTimerState(): PersistedTimerState {
   return {
     activeTab: 'timer',
     preset: '25/5',
+    customDurations: { workMinutes: 25, shortBreakMinutes: 5, longBreakMinutes: 15 },
     phase: 'work',
     lockMode: 'standard',
     longBreakInterval: 4,
+    autoStartBreaks: true,
+    autoStartFocus: false,
+    soundEnabled: true,
     sessionCounts: getDefaultSessionCounts(),
     timerRunning: false,
     fullscreenMinimized: false,
     endAtMs: 0,
     pausedSecondsLeft: 25 * 60,
+    pausesCount: 0,
+    distractionsCount: 0,
     linkedTaskId: '',
     effortBucket: 'building',
     loggedCycleId: null,
@@ -105,6 +152,86 @@ export function getDefaultPersistedTimerState(): PersistedTimerState {
     swBaseMs: 0,
     swStartAtMs: 0,
     swLaps: [],
+    updatedAtMs: 0,
+    updatedByDeviceId: '',
+  };
+}
+
+export function sanitizePersistedTimerState(rawInput: unknown): PersistedTimerState {
+  const defaults = getDefaultPersistedTimerState();
+  if (!rawInput || typeof rawInput !== 'object') return defaults;
+
+  const parsed = rawInput as Partial<PersistedTimerState>;
+  const rawPreset = (parsed as { preset?: string }).preset;
+  const rawPhase = (parsed as { phase?: string }).phase;
+
+  let customDurations = clampCustomDurations(parsed.customDurations);
+  let preset: TimerPreset = defaults.preset;
+  if (rawPreset === '12/3' || rawPreset === '50/10' || rawPreset === '25/5' || rawPreset === 'custom') {
+    preset = rawPreset;
+  } else if (rawPreset === '10m') {
+    preset = 'custom';
+    customDurations = { ...customDurations, workMinutes: 10, shortBreakMinutes: 2 };
+  }
+
+  let phase: TimerPhase = 'work';
+  if (rawPhase === 'short_break' || rawPhase === 'break') phase = 'short_break';
+  else if (rawPhase === 'long_break') phase = 'long_break';
+
+  const lockMode: TimerLockMode = parsed.lockMode === 'hard' ? 'hard' : 'standard';
+  const longBreakInterval =
+    typeof parsed.longBreakInterval === 'number' &&
+    parsed.longBreakInterval >= 2 &&
+    parsed.longBreakInterval <= 8
+      ? Math.round(parsed.longBreakInterval)
+      : 4;
+  const phaseSecs = getPhaseDurationSeconds(preset, phase, customDurations);
+  const timerRunning = Boolean(
+    parsed.timerRunning && typeof parsed.endAtMs === 'number' && parsed.endAtMs > 0,
+  );
+  const hardLocked = timerRunning && phase === 'work' && lockMode === 'hard';
+
+  return {
+    activeTab: parsed.activeTab === 'stopwatch' ? 'stopwatch' : 'timer',
+    preset,
+    customDurations,
+    phase,
+    lockMode,
+    longBreakInterval,
+    autoStartBreaks: typeof parsed.autoStartBreaks === 'boolean' ? parsed.autoStartBreaks : true,
+    autoStartFocus: typeof parsed.autoStartFocus === 'boolean' ? parsed.autoStartFocus : false,
+    soundEnabled: typeof parsed.soundEnabled === 'boolean' ? parsed.soundEnabled : true,
+    sessionCounts: normalizeSessionCounts(parsed.sessionCounts),
+    timerRunning,
+    fullscreenMinimized: hardLocked ? false : Boolean(parsed.fullscreenMinimized),
+    endAtMs: typeof parsed.endAtMs === 'number' ? parsed.endAtMs : 0,
+    pausedSecondsLeft:
+      typeof parsed.pausedSecondsLeft === 'number' && parsed.pausedSecondsLeft >= 0
+        ? parsed.pausedSecondsLeft
+        : phaseSecs,
+    pausesCount:
+      typeof parsed.pausesCount === 'number' && parsed.pausesCount >= 0
+        ? Math.floor(parsed.pausesCount)
+        : 0,
+    distractionsCount:
+      typeof parsed.distractionsCount === 'number' && parsed.distractionsCount >= 0
+        ? Math.floor(parsed.distractionsCount)
+        : 0,
+    linkedTaskId: typeof parsed.linkedTaskId === 'string' ? parsed.linkedTaskId : '',
+    effortBucket:
+      parsed.effortBucket === 'fundamentals' || parsed.effortBucket === 'exploration'
+        ? parsed.effortBucket
+        : 'building',
+    loggedCycleId: typeof parsed.loggedCycleId === 'string' ? parsed.loggedCycleId : null,
+    activeCycleId: typeof parsed.activeCycleId === 'string' ? parsed.activeCycleId : null,
+    swRunning: Boolean(parsed.swRunning && typeof parsed.swStartAtMs === 'number' && parsed.swStartAtMs > 0),
+    swBaseMs: typeof parsed.swBaseMs === 'number' && parsed.swBaseMs >= 0 ? parsed.swBaseMs : 0,
+    swStartAtMs: typeof parsed.swStartAtMs === 'number' ? parsed.swStartAtMs : 0,
+    swLaps: Array.isArray(parsed.swLaps)
+      ? parsed.swLaps.filter((l): l is string => typeof l === 'string')
+      : [],
+    updatedAtMs: typeof parsed.updatedAtMs === 'number' ? parsed.updatedAtMs : 0,
+    updatedByDeviceId: typeof parsed.updatedByDeviceId === 'string' ? parsed.updatedByDeviceId : '',
   };
 }
 
@@ -114,59 +241,7 @@ export function loadPersistedTimerState(): PersistedTimerState {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return defaults;
-    const parsed = JSON.parse(raw) as Partial<PersistedTimerState>;
-    const rawPhase = (parsed as { phase?: string }).phase;
-    const preset: TimerPreset =
-      parsed.preset === '10m' || parsed.preset === '50/10' || parsed.preset === '25/5'
-        ? parsed.preset
-        : defaults.preset;
-
-    // Migrate legacy 'break' phase cleanly to 'short_break'
-    let phase: TimerPhase = 'work';
-    if (rawPhase === 'short_break' || rawPhase === 'break') phase = 'short_break';
-    else if (rawPhase === 'long_break') phase = 'long_break';
-
-    const lockMode: TimerLockMode = parsed.lockMode === 'hard' ? 'hard' : 'standard';
-    const longBreakInterval =
-      typeof parsed.longBreakInterval === 'number' &&
-      parsed.longBreakInterval >= 2 &&
-      parsed.longBreakInterval <= 8
-        ? Math.round(parsed.longBreakInterval)
-        : 4;
-    const phaseSecs = getPhaseDurationSeconds(preset, phase);
-    const timerRunning = Boolean(
-      parsed.timerRunning && typeof parsed.endAtMs === 'number' && parsed.endAtMs > 0,
-    );
-    const hardLocked = timerRunning && phase === 'work' && lockMode === 'hard';
-
-    return {
-      activeTab: parsed.activeTab === 'stopwatch' ? 'stopwatch' : 'timer',
-      preset,
-      phase,
-      lockMode,
-      longBreakInterval,
-      sessionCounts: normalizeSessionCounts(parsed.sessionCounts),
-      timerRunning,
-      fullscreenMinimized: hardLocked ? false : Boolean(parsed.fullscreenMinimized),
-      endAtMs: typeof parsed.endAtMs === 'number' ? parsed.endAtMs : 0,
-      pausedSecondsLeft:
-        typeof parsed.pausedSecondsLeft === 'number' && parsed.pausedSecondsLeft >= 0
-          ? parsed.pausedSecondsLeft
-          : phaseSecs,
-      linkedTaskId: typeof parsed.linkedTaskId === 'string' ? parsed.linkedTaskId : '',
-      effortBucket:
-        parsed.effortBucket === 'fundamentals' || parsed.effortBucket === 'exploration'
-          ? parsed.effortBucket
-          : 'building',
-      loggedCycleId: typeof parsed.loggedCycleId === 'string' ? parsed.loggedCycleId : null,
-      activeCycleId: typeof parsed.activeCycleId === 'string' ? parsed.activeCycleId : null,
-      swRunning: Boolean(parsed.swRunning && typeof parsed.swStartAtMs === 'number' && parsed.swStartAtMs > 0),
-      swBaseMs: typeof parsed.swBaseMs === 'number' && parsed.swBaseMs >= 0 ? parsed.swBaseMs : 0,
-      swStartAtMs: typeof parsed.swStartAtMs === 'number' ? parsed.swStartAtMs : 0,
-      swLaps: Array.isArray(parsed.swLaps)
-        ? parsed.swLaps.filter((l): l is string => typeof l === 'string')
-        : [],
-    };
+    return sanitizePersistedTimerState(JSON.parse(raw));
   } catch {
     return defaults;
   }
@@ -233,7 +308,7 @@ export function shouldShowMiniPlayer(
 }
 
 export function getWheelSweepMetrics(
-  state: Pick<PersistedTimerState, 'activeTab' | 'preset' | 'phase'>,
+  state: Pick<PersistedTimerState, 'activeTab' | 'preset' | 'phase' | 'customDurations'>,
   secondsLeft: number,
   elapsedMs: number,
 ): {
@@ -250,7 +325,7 @@ export function getWheelSweepMetrics(
       angleDeg: fraction * 360,
     };
   }
-  const total = getPhaseDurationSeconds(state.preset, state.phase);
+  const total = getPhaseDurationSeconds(state.preset, state.phase, state.customDurations);
   if (total <= 0) return { fraction: 0, pct: 0, angleDeg: 0 };
   const clamped = Math.max(0, Math.min(total, secondsLeft));
   const fraction = Math.max(0, Math.min(1, (total - clamped) / total));
@@ -280,7 +355,7 @@ export function switchTimerPhase(
   if (isHardFocusLocked(state)) {
     return { nextState: state, secondsLeft: Math.max(0, (state.endAtMs - nowMs) / 1000) };
   }
-  const secs = getPhaseDurationSeconds(state.preset, targetPhase);
+  const secs = getPhaseDurationSeconds(state.preset, targetPhase, state.customDurations);
   const nextState: PersistedTimerState = {
     ...state,
     activeTab: 'timer',
@@ -288,9 +363,62 @@ export function switchTimerPhase(
     timerRunning: autoStart,
     endAtMs: autoStart ? nowMs + secs * 1000 : 0,
     pausedSecondsLeft: secs,
+    pausesCount: 0,
+    distractionsCount: 0,
     activeCycleId: autoStart && targetPhase === 'work' ? `cycle-${nowMs}` : null,
   };
   return { nextState, secondsLeft: secs };
+}
+
+export function extendBreakByOneMinute(
+  state: PersistedTimerState,
+  nowMs = Date.now(),
+): { nextState: PersistedTimerState; secondsLeft: number } {
+  if (!isBreakPhase(state.phase)) {
+    const currentSecs = state.timerRunning
+      ? Math.max(0, (state.endAtMs - nowMs) / 1000)
+      : state.pausedSecondsLeft;
+    return { nextState: state, secondsLeft: currentSecs };
+  }
+  if (state.timerRunning) {
+    const nextEnd = Math.max(nowMs, state.endAtMs) + 60_000;
+    const rem = (nextEnd - nowMs) / 1000;
+    return {
+      nextState: { ...state, endAtMs: nextEnd, pausedSecondsLeft: rem },
+      secondsLeft: rem,
+    };
+  }
+  const rem = Math.max(0, state.pausedSecondsLeft) + 60;
+  return {
+    nextState: { ...state, pausedSecondsLeft: rem },
+    secondsLeft: rem,
+  };
+}
+
+/**
+ * Merges a remote cross-device state into local state without overwriting newer local updates
+ * and keeping per-device minimize state comfortable unless a timer was freshly started elsewhere.
+ */
+export function mergeRemoteTimerState(
+  local: PersistedTimerState,
+  rawRemote: unknown,
+  localDeviceId: string,
+): PersistedTimerState | null {
+  const remote = sanitizePersistedTimerState(rawRemote);
+  if (remote.updatedAtMs <= local.updatedAtMs) return null;
+  if (remote.updatedByDeviceId && remote.updatedByDeviceId === localDeviceId) return null;
+
+  const remoteJustStarted =
+    (!local.timerRunning && remote.timerRunning) || (!local.swRunning && remote.swRunning);
+  const hardLocked = isHardFocusLocked(remote);
+  return {
+    ...remote,
+    fullscreenMinimized: hardLocked
+      ? false
+      : remoteJustStarted
+        ? false
+        : local.fullscreenMinimized,
+  };
 }
 
 export interface TimerResolution {
@@ -302,11 +430,12 @@ export interface TimerResolution {
 }
 
 /**
- * Resolves elapsed time cleanly across live ticks AND browser tab close/reopen.
- * Automatically alternates Focus -> Short Break and triggers Long Break every `longBreakInterval` focus sessions.
+ * Resolves elapsed time cleanly across live ticks, browser tab close/reopen, AND cross-device handoff.
+ * Enforces research checklist: counts a completed focus once, supports autoStartBreaks/autoStartFocus,
+ * and never cascades multiple cycles while the app was closed.
  */
 export function resolveTimerState(state: PersistedTimerState, nowMs: number): TimerResolution {
-  const workSeconds = getPhaseDurationSeconds(state.preset, 'work');
+  const workSeconds = getPhaseDurationSeconds(state.preset, 'work', state.customDurations);
   const todayStr = formatLocalDate(new Date(nowMs));
   const counts = normalizeSessionCounts(state.sessionCounts, todayStr);
 
@@ -337,9 +466,36 @@ export function resolveTimerState(state: PersistedTimerState, nowMs: number): Ti
     const finishedWorkCycleId = isFreshCompletion ? cycleId : null;
     const nextFocusCount = isFreshCompletion ? counts.focus + 1 : counts.focus;
     const nextBreakKind = getNextBreakPhase(nextFocusCount, state.longBreakInterval);
-    const breakSeconds = getPhaseDurationSeconds(state.preset, nextBreakKind);
-    const breakEndAtMs = state.endAtMs + breakSeconds * 1000;
+    const breakSeconds = getPhaseDurationSeconds(
+      state.preset,
+      nextBreakKind,
+      state.customDurations,
+    );
 
+    if (!state.autoStartBreaks) {
+      const nextState: PersistedTimerState = {
+        ...state,
+        phase: nextBreakKind,
+        sessionCounts: { ...counts, focus: nextFocusCount },
+        timerRunning: false,
+        fullscreenMinimized: false,
+        endAtMs: 0,
+        pausedSecondsLeft: breakSeconds,
+        pausesCount: 0,
+        distractionsCount: 0,
+        loggedCycleId: cycleId ?? state.loggedCycleId,
+        activeCycleId: null,
+      };
+      return {
+        nextState,
+        secondsLeft: breakSeconds,
+        finishedWorkCycleId,
+        finishedBreak: false,
+        transitionedBreakKind: nextBreakKind,
+      };
+    }
+
+    const breakEndAtMs = state.endAtMs + breakSeconds * 1000;
     if (nowMs < breakEndAtMs) {
       const nextState: PersistedTimerState = {
         ...state,
@@ -349,6 +505,8 @@ export function resolveTimerState(state: PersistedTimerState, nowMs: number): Ti
         fullscreenMinimized: false,
         endAtMs: breakEndAtMs,
         pausedSecondsLeft: (breakEndAtMs - nowMs) / 1000,
+        pausesCount: 0,
+        distractionsCount: 0,
         loggedCycleId: cycleId ?? state.loggedCycleId,
         activeCycleId: null,
       };
@@ -361,6 +519,7 @@ export function resolveTimerState(state: PersistedTimerState, nowMs: number): Ti
       };
     }
 
+    // Both work & auto-started break elapsed while away -> mark single cycle complete and land Idle
     const updatedCounts: SessionCycleCounts = {
       ...counts,
       focus: nextFocusCount,
@@ -375,6 +534,8 @@ export function resolveTimerState(state: PersistedTimerState, nowMs: number): Ti
       fullscreenMinimized: false,
       endAtMs: 0,
       pausedSecondsLeft: workSeconds,
+      pausesCount: 0,
+      distractionsCount: 0,
       loggedCycleId: cycleId ?? state.loggedCycleId,
       activeCycleId: null,
     };
@@ -387,25 +548,29 @@ export function resolveTimerState(state: PersistedTimerState, nowMs: number): Ti
     };
   }
 
-  // Short break or long break finished -> return cleanly to Work (idle) and bump break counter
+  // Short break or long break finished -> return to Work (or auto-start if configured & within 1 cycle)
   const updatedCounts: SessionCycleCounts = {
     ...counts,
     shortBreak: state.phase === 'short_break' ? counts.shortBreak + 1 : counts.shortBreak,
     longBreak: state.phase === 'long_break' ? counts.longBreak + 1 : counts.longBreak,
   };
+  const nextCycleEnd = state.endAtMs + workSeconds * 1000;
+  const shouldAutoStart = state.autoStartFocus && nowMs < nextCycleEnd;
   const nextState: PersistedTimerState = {
     ...state,
     phase: 'work',
     sessionCounts: updatedCounts,
-    timerRunning: false,
+    timerRunning: shouldAutoStart,
     fullscreenMinimized: false,
-    endAtMs: 0,
-    pausedSecondsLeft: workSeconds,
-    activeCycleId: null,
+    endAtMs: shouldAutoStart ? nextCycleEnd : 0,
+    pausedSecondsLeft: shouldAutoStart ? (nextCycleEnd - nowMs) / 1000 : workSeconds,
+    pausesCount: 0,
+    distractionsCount: 0,
+    activeCycleId: shouldAutoStart ? `cycle-${nowMs}` : null,
   };
   return {
     nextState,
-    secondsLeft: workSeconds,
+    secondsLeft: nextState.pausedSecondsLeft,
     finishedWorkCycleId: null,
     finishedBreak: true,
     transitionedBreakKind: null,

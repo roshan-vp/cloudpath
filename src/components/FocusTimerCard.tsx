@@ -1,5 +1,18 @@
-import { useRef } from 'react';
-import { Lock, Maximize2, PictureInPicture2, Save, Shield, Square } from 'lucide-react';
+import { useRef, useState } from 'react';
+import {
+  Lock,
+  Maximize2,
+  PictureInPicture2,
+  Plus,
+  Radio,
+  Save,
+  Shield,
+  SkipForward,
+  SlidersHorizontal,
+  Square,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import { formatStudyDuration } from '../lib/dates';
 import type { StudyTotals } from '../lib/dates';
 import { EFFORT_BUCKET_META } from '../lib/executionPlan';
@@ -19,6 +32,8 @@ interface FocusTimerCardProps {
 
 export function FocusTimerCard({ tasks, studyTotals, engine }: FocusTimerCardProps) {
   const cardRef = useRef<HTMLDivElement | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
   const {
     timerState,
     elapsedMs,
@@ -26,18 +41,25 @@ export function FocusTimerCard({ tasks, studyTotals, engine }: FocusTimerCardPro
     stopwatchText,
     savingSw,
     pipOpen,
+    syncStatus,
     hardLocked,
     canPause,
     canStopOrReset,
     setActiveTab,
     setPreset,
+    setCustomDurations,
     setPhase,
     setLockMode,
     setLongBreakInterval,
+    setAutoStartBreaks,
+    setAutoStartFocus,
+    setSoundEnabled,
     setLinkedTaskId,
     setEffortBucket,
     toggleTimer,
     stopTimer,
+    skipBreak,
+    addOneMinuteBreak,
     expandFullscreen,
     togglePip,
     swStartPause,
@@ -50,7 +72,15 @@ export function FocusTimerCard({ tasks, studyTotals, engine }: FocusTimerCardPro
   const elapsedSecs = Math.floor(elapsedMs / 1000);
   const isBreak = isBreakPhase(timerState.phase);
   const interval = Math.max(2, timerState.longBreakInterval || 4);
-  const untilLong = interval - (timerState.sessionCounts.focus % interval);
+  const cyclesCompleted = timerState.sessionCounts.focus % interval;
+  const untilLong = interval - cyclesCompleted;
+  const endsAtStr =
+    timerState.timerRunning && timerState.endAtMs > 0
+      ? new Date(timerState.endAtMs).toLocaleTimeString([], {
+          hour: 'numeric',
+          minute: '2-digit',
+        })
+      : '';
 
   return (
     <div
@@ -62,46 +92,72 @@ export function FocusTimerCard({ tasks, studyTotals, engine }: FocusTimerCardPro
       }`}
     >
       <div>
-        {/* Mode Tabs + Presets with Tap Pill Glide */}
+        {/* Mode Tabs + Presets + Settings Toggle */}
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <GlidingTabs
-            items={[
-              { id: 'timer' as const, label: 'Timer' },
-              { id: 'stopwatch' as const, label: 'Stopwatch' },
-            ]}
-            activeId={timerState.activeTab}
-            onChange={(tab) => setActiveTab(tab)}
-            ariaLabel="Focus timer modes"
-            containerClassName={`inline-flex rounded-full p-0.5 border ${
-              timerState.activeTab === 'timer'
-                ? 'border-[#0b0d12]/25 bg-black/10'
-                : 'border-white/20 bg-white/10'
-            } ${hardLocked ? 'opacity-60 pointer-events-none' : ''}`}
-            pillClassName={`rounded-full ${
-              timerState.activeTab === 'timer' ? 'bg-[#0b0d12]' : 'bg-[#d6ff4d]'
-            }`}
-            getTabClassName={(active) =>
-              `px-3 py-1 rounded-full mono-label text-xs transition-colors ${
-                active
-                  ? timerState.activeTab === 'timer'
-                    ? 'text-[#d6ff4d] font-semibold'
-                    : 'text-[#0b0d12] font-semibold'
-                  : timerState.activeTab === 'timer'
-                    ? 'text-[#0b0d12]/75 hover:text-[#0b0d12]'
-                    : 'text-white/80 hover:text-white'
-              }`
-            }
-          />
+          <div className="flex items-center gap-1.5">
+            <GlidingTabs
+              items={[
+                { id: 'timer' as const, label: 'Timer' },
+                { id: 'stopwatch' as const, label: 'Stopwatch' },
+              ]}
+              activeId={timerState.activeTab}
+              onChange={(tab) => setActiveTab(tab)}
+              ariaLabel="Focus timer modes"
+              containerClassName={`inline-flex rounded-full p-0.5 border ${
+                timerState.activeTab === 'timer'
+                  ? 'border-[#0b0d12]/25 bg-black/10'
+                  : 'border-white/20 bg-white/10'
+              } ${hardLocked ? 'opacity-60 pointer-events-none' : ''}`}
+              pillClassName={`rounded-full ${
+                timerState.activeTab === 'timer' ? 'bg-[#0b0d12]' : 'bg-[#d6ff4d]'
+              }`}
+              getTabClassName={(active) =>
+                `px-3 py-1 rounded-full mono-label text-xs transition-colors ${
+                  active
+                    ? timerState.activeTab === 'timer'
+                      ? 'text-[#d6ff4d] font-semibold'
+                      : 'text-[#0b0d12] font-semibold'
+                    : timerState.activeTab === 'timer'
+                      ? 'text-[#0b0d12]/75 hover:text-[#0b0d12]'
+                      : 'text-white/80 hover:text-white'
+                }`
+              }
+            />
+
+            <span
+              title={
+                syncStatus === 'live'
+                  ? 'Cross-device real-time sync active (Desktop ↔ Mobile)'
+                  : syncStatus === 'setup_needed'
+                    ? 'Run focus_timer_state migration in Supabase for cross-device sync'
+                    : 'Local timer mode'
+              }
+              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 mono-label text-[9px] ${
+                timerState.activeTab === 'timer'
+                  ? 'bg-black/10 text-[#0b0d12]/80'
+                  : 'bg-white/10 text-white/75'
+              }`}
+            >
+              <Radio
+                className={`w-2.5 h-2.5 ${syncStatus === 'live' ? 'text-emerald-700 dark:text-emerald-400' : ''}`}
+                aria-hidden="true"
+              />
+              {syncStatus === 'live' ? 'Synced' : syncStatus === 'setup_needed' ? 'SQL?' : 'Local'}
+            </span>
+          </div>
 
           {timerState.activeTab === 'timer' && (
             <div className="flex flex-wrap items-center gap-1.5">
               <GlidingTabs
-                items={(['10m', '25/5', '50/10'] as TimerPreset[]).map((p) => ({
+                items={(['12/3', '25/5', '50/10', 'custom'] as TimerPreset[]).map((p) => ({
                   id: p,
-                  label: p,
+                  label: p === 'custom' ? 'Custom' : p,
                 }))}
                 activeId={timerState.preset}
-                onChange={(p) => setPreset(p)}
+                onChange={(p) => {
+                  setPreset(p);
+                  if (p === 'custom') setSettingsOpen(true);
+                }}
                 ariaLabel="Timer duration preset"
                 role="group"
                 containerClassName={`inline-flex rounded-full p-0.5 border border-[#0b0d12]/30 bg-black/5 mono-label ${
@@ -109,14 +165,105 @@ export function FocusTimerCard({ tasks, studyTotals, engine }: FocusTimerCardPro
                 }`}
                 pillClassName="rounded-full bg-[#0b0d12]"
                 getTabClassName={(active) =>
-                  `px-2.5 py-1 rounded-full text-[11px] transition-colors ${
+                  `px-2 py-1 rounded-full text-[10px] transition-colors ${
                     active ? 'text-[#d6ff4d] font-semibold' : 'text-[#0b0d12]/85 hover:text-[#0b0d12]'
                   }`
                 }
               />
+
+              <button
+                type="button"
+                disabled={hardLocked}
+                onClick={() => setSettingsOpen((v) => !v)}
+                aria-label="Pomodoro durations and automation settings"
+                title="Customize durations, auto-start, and sound"
+                className={`p-1.5 rounded-full border border-[#0b0d12]/25 transition ${
+                  settingsOpen ? 'bg-[#0b0d12] text-[#d6ff4d]' : 'bg-black/5 text-[#0b0d12] hover:bg-black/10'
+                } disabled:opacity-40`}
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
             </div>
           )}
         </div>
+
+        {/* Custom Durations & Automation Drawer */}
+        {timerState.activeTab === 'timer' && settingsOpen && !hardLocked && (
+          <div className="mb-3 rounded-2xl bg-[#0b0d12]/10 border border-[#0b0d12]/20 p-3 space-y-2.5 text-xs">
+            <div className="grid grid-cols-3 gap-2">
+              <label className="space-y-0.5">
+                <span className="mono-label text-[9px] text-[#0b0d12]/75 block">Focus (m)</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={180}
+                  value={timerState.customDurations.workMinutes}
+                  onChange={(e) => setCustomDurations({ workMinutes: Number(e.target.value) })}
+                  className="w-full rounded-lg bg-white/75 border border-[#0b0d12]/20 px-2 py-1 text-xs font-mono font-semibold text-[#0b0d12]"
+                />
+              </label>
+              <label className="space-y-0.5">
+                <span className="mono-label text-[9px] text-[#0b0d12]/75 block">Short (m)</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={30}
+                  value={timerState.customDurations.shortBreakMinutes}
+                  onChange={(e) =>
+                    setCustomDurations({ shortBreakMinutes: Number(e.target.value) })
+                  }
+                  className="w-full rounded-lg bg-white/75 border border-[#0b0d12]/20 px-2 py-1 text-xs font-mono font-semibold text-[#0b0d12]"
+                />
+              </label>
+              <label className="space-y-0.5">
+                <span className="mono-label text-[9px] text-[#0b0d12]/75 block">Long (m)</span>
+                <input
+                  type="number"
+                  min={5}
+                  max={60}
+                  value={timerState.customDurations.longBreakMinutes}
+                  onChange={(e) =>
+                    setCustomDurations({ longBreakMinutes: Number(e.target.value) })
+                  }
+                  className="w-full rounded-lg bg-white/75 border border-[#0b0d12]/20 px-2 py-1 text-xs font-mono font-semibold text-[#0b0d12]"
+                />
+              </label>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#0b0d12]/15">
+              <label className="inline-flex items-center gap-1.5 cursor-pointer select-none text-[11px] font-medium">
+                <input
+                  type="checkbox"
+                  checked={timerState.autoStartBreaks}
+                  onChange={(e) => setAutoStartBreaks(e.target.checked)}
+                  className="accent-[#0b0d12]"
+                />
+                Auto-start breaks
+              </label>
+              <label className="inline-flex items-center gap-1.5 cursor-pointer select-none text-[11px] font-medium">
+                <input
+                  type="checkbox"
+                  checked={timerState.autoStartFocus}
+                  onChange={(e) => setAutoStartFocus(e.target.checked)}
+                  className="accent-[#0b0d12]"
+                />
+                Auto-start focus
+              </label>
+              <button
+                type="button"
+                onClick={() => setSoundEnabled(!timerState.soundEnabled)}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/10 text-[11px] font-medium"
+              >
+                {timerState.soundEnabled ? (
+                  <Volume2 className="w-3 h-3" aria-hidden="true" />
+                ) : (
+                  <VolumeX className="w-3 h-3" aria-hidden="true" />
+                )}
+                {timerState.soundEnabled ? 'Sound On' : 'Muted'}
+              </button>
+            </div>
+          </div>
+        )}
 
         {timerState.activeTab === 'timer' ? (
           <>
@@ -159,7 +306,7 @@ export function FocusTimerCard({ tasks, studyTotals, engine }: FocusTimerCardPro
                   onChange={(e) => setLongBreakInterval(Number(e.target.value))}
                   className="bg-black/10 rounded-full px-1.5 py-0.5 font-semibold text-[#0b0d12] border border-[#0b0d12]/20"
                 >
-                  {[2, 3, 4, 5, 6].map((n) => (
+                  {[2, 3, 4, 5, 6, 7, 8].map((n) => (
                     <option key={n} value={n}>
                       {n}x
                     </option>
@@ -173,10 +320,27 @@ export function FocusTimerCard({ tasks, studyTotals, engine }: FocusTimerCardPro
                 <div className="font-medium text-5xl sm:text-6xl tracking-[-0.05em] leading-none tabular-nums mt-1">
                   {timeText}
                 </div>
-                <span className="mono-label block mt-1.5 text-[#0b0d12]/80">
-                  {getPhaseLabel('timer', timerState.phase)} ·{' '}
-                  {untilLong === 1 ? 'Long break next' : `${untilLong} until long break`}
-                </span>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <span className="mono-label text-[#0b0d12]/80">
+                    {getPhaseLabel('timer', timerState.phase)}
+                    {endsAtStr ? ` · Ends ${endsAtStr}` : ` · ${untilLong} until long`}
+                  </span>
+                  <span
+                    className="inline-flex items-center gap-1"
+                    aria-label={`Cycle ${cyclesCompleted} of ${interval}`}
+                  >
+                    {Array.from({ length: interval }, (_, idx) => (
+                      <span
+                        key={idx}
+                        className={`w-2 h-2 rounded-full ${
+                          idx < cyclesCompleted
+                            ? 'bg-[#0b0d12]'
+                            : 'border border-[#0b0d12]/45 bg-transparent'
+                        }`}
+                      />
+                    ))}
+                  </span>
+                </div>
               </div>
 
               {/* Standard vs Hard Mode Switch */}
@@ -221,7 +385,7 @@ export function FocusTimerCard({ tasks, studyTotals, engine }: FocusTimerCardPro
               {stopwatchText}
             </div>
             <span className="mono-label block mt-1.5 text-white/80">
-              Combined today: {formatStudyDuration(studyTotals.todaySeconds)}
+              Flowtime · Combined today: {formatStudyDuration(studyTotals.todaySeconds)}
             </span>
           </>
         )}
@@ -319,6 +483,28 @@ export function FocusTimerCard({ tasks, studyTotals, engine }: FocusTimerCardPro
                   <PictureInPicture2 className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
               )}
+              {isBreak && (
+                <>
+                  <button
+                    type="button"
+                    onClick={addOneMinuteBreak}
+                    title="Add 1 minute to break"
+                    className="py-2.5 px-3 rounded-full border border-[#0b0d12] mono-label font-medium hover:bg-black/5 inline-flex items-center gap-1 transition"
+                  >
+                    <Plus className="w-3 h-3" aria-hidden="true" />
+                    1m
+                  </button>
+                  <button
+                    type="button"
+                    onClick={skipBreak}
+                    title="Skip break"
+                    className="py-2.5 px-3 rounded-full border border-[#0b0d12] mono-label font-medium hover:bg-black/5 inline-flex items-center gap-1 transition"
+                  >
+                    <SkipForward className="w-3 h-3" aria-hidden="true" />
+                    Skip
+                  </button>
+                </>
+              )}
               {canStopOrReset &&
                 (isBreak || timerState.timerRunning ? (
                   <button
@@ -327,7 +513,7 @@ export function FocusTimerCard({ tasks, studyTotals, engine }: FocusTimerCardPro
                     className="flex-1 py-2.5 px-4 rounded-full border border-[#0b0d12] mono-label font-medium hover:bg-black/5 inline-flex items-center justify-center gap-1.5 transition"
                   >
                     <Square className="w-3 h-3 fill-current" aria-hidden="true" />
-                    Stop
+                    {isBreak ? 'End' : 'Give up'}
                   </button>
                 ) : (
                   <HoldToConfirmButton

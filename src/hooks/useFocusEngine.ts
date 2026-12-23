@@ -5,16 +5,20 @@ import { pickFocusQuote } from '../lib/focusQuotes';
 import {
   canPauseTimer,
   canStopOrResetTimer,
+  clampCustomDurations,
+  extendBreakByOneMinute,
   getPhaseDurationSeconds,
   getPresetDurations,
   getWheelSweepMetrics,
   isHardFocusLocked,
   loadPersistedTimerState,
+  mergeRemoteTimerState,
   resolveTimerState,
   savePersistedTimerState,
   shouldShowFullscreenOverlay,
   shouldShowMiniPlayer,
   switchTimerPhase,
+  type CustomTimerDurations,
   type PersistedTimerState,
   type TimerLockMode,
   type TimerPhase,
@@ -26,15 +30,19 @@ import {
   syncMediaSessionControls,
   type PipSnapshot,
 } from '../lib/pipMiniPlayer';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import type { Task } from '../types';
 
 export interface ExternalFocusTrigger {
   key: number;
-  minutes: 10 | 25 | 50;
+  minutes: 10 | 12 | 25 | 50;
   taskId: string | null;
 }
 
+export type TimerSyncStatus = 'local' | 'live' | 'setup_needed';
+
 interface UseFocusEngineOptions {
+  userId?: string;
   tasks: Task[];
   externalTrigger?: ExternalFocusTrigger | null;
   onSessionComplete: (payload: {
@@ -54,6 +62,20 @@ export function formatStopwatch(ms: number): string {
   const secs = totalSec % 60;
   const tenths = Math.floor((ms % 1000) / 100);
   return `${pad2(mins)}:${pad2(secs)}.${tenths}`;
+}
+
+function getOrCreateDeviceId(): string {
+  if (typeof window === 'undefined') return 'ssr-device';
+  try {
+    const key = 'cloudpath:device-id';
+    const existing = window.sessionStorage?.getItem(key);
+    if (existing) return existing;
+    const created = `dev-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+    window.sessionStorage?.setItem(key, created);
+    return created;
+  } catch {
+    return `dev-${Math.random().toString(36).slice(2, 9)}`;
+  }
 }
 
 function playChime(): void {
@@ -76,6 +98,23 @@ function playChime(): void {
     });
   } catch {
     // ignore audio block
+  }
+}
+
+function requestNotificationPermissionLazily(): void {
+  if (typeof Notification === 'undefined') return;
+  if (Notification.permission === 'default') {
+    void Notification.requestPermission().catch(() => {});
+  }
+}
+
+function notifyPhaseFinished(title: string, body: string): void {
+  if (typeof Notification === 'undefined') return;
+  if (Notification.permission !== 'granted') return;
+  try {
+    new Notification(title, { body });
+  } catch {
+    // ignore mobile notification restriction
   }
 }
 
@@ -104,12 +143,15 @@ export function getPhaseLabel(
 }
 
 export function useFocusEngine({
+  userId,
   tasks,
   externalTrigger,
   onSessionComplete,
   onAfterWorkSession,
   onFocusCardScroll,
 }: UseFocusEngineOptions) {
+  const deviceIdRef = useRef<string>(getOrCreateDeviceId());
+
   const initialRef = useRef<{
     nextState: PersistedTimerState;
     secondsLeft: number;
@@ -134,6 +176,9 @@ export function useFocusEngine({
   const [savingSw, setSavingSw] = useState(false);
   const [quoteIndex, setQuoteIndex] = useState<number>(() => Math.floor(Date.now() / 60_000));
   const [pipOpen, setPipOpen] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<TimerSyncStatus>(() =>
+    userId && isSupabaseConfigured ? 'live' : 'local',
+  );
 
   const pipRef = useRef<FloatingPipController | null>(null);
   if (!pipRef.current) {
@@ -142,6 +187,8 @@ export function useFocusEngine({
 
   const tasksRef = useRef(tasks);
   tasksRef.current = tasks;
+  const userIdRef = useRef(userId);
+  userIdRef.current = userId;
   const onSessionCompleteRef = useRef(onSessionComplete);
   onSessionCompleteRef.current = onSessionComplete;
   const onAfterWorkSessionRef = useRef(onAfterWorkSession);
@@ -149,15 +196,142 @@ export function useFocusEngine({
   const onFocusCardScrollRef = useRef(onFocusCardScroll);
   onFocusCardScrollRef.current = onFocusCardScroll;
 
-  const commitState = useCallback((next: PersistedTimerState, nextSecs?: number) => {
-    timerStateRef.current = next;
-    setTimerState(next);
-    if (typeof nextSecs === 'number') setSecondsLeft(nextSecs);
-    savePersistedTimerState(next);
+  const pushToCloud = useCallback(async (snapshot: PersistedTimerState) => {
+    const uid = userIdRef.current;
+    if (!uid || !isSupabaseConfigured) return;
+    try {
+      const { error } = await supabase.from('focus_timer_state').upsert(
+        {
+          user_id: uid,
+          state: snapshot,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'user_id' },
+      );
+      if (error) {
+        const msg = `${error.code ?? ''} ${error.message ?? ''}`.toLowerCase();
+        if (msg.includes('42p01') || msg.includes('focus_timer_state') || msg.includes('does not exist')) {
+          setSyncStatus('setup_needed');
+        }
+      } else {
+        setSyncStatus('live');
+      }
+    } catch {
+      // keep local state unaffected on transient offline failure
+    }
   }, []);
 
+  const commitState = useCallback(
+    (next: PersistedTimerState, nextSecs?: number, options?: { skipCloud?: boolean }) => {
+      const stamped: PersistedTimerState = options?.skipCloud
+        ? next
+        : {
+            ...next,
+            updatedAtMs: Date.now(),
+            updatedByDeviceId: deviceIdRef.current,
+          };
+      timerStateRef.current = stamped;
+      setTimerState(stamped);
+      if (typeof nextSecs === 'number') setSecondsLeft(nextSecs);
+      savePersistedTimerState(stamped);
+      if (!options?.skipCloud) {
+        void pushToCloud(stamped);
+      }
+    },
+    [pushToCloud],
+  );
+
+  const applyRemoteSnapshot = useCallback(
+    (rawRemote: unknown) => {
+      const merged = mergeRemoteTimerState(timerStateRef.current, rawRemote, deviceIdRef.current);
+      if (!merged) return;
+      const resolved = resolveTimerState(merged, Date.now());
+      commitState(resolved.nextState, resolved.secondsLeft, { skipCloud: true });
+      if (resolved.nextState.swRunning) {
+        setElapsedMs(
+          resolved.nextState.swBaseMs +
+            Math.max(0, Date.now() - resolved.nextState.swStartAtMs),
+        );
+      } else {
+        setElapsedMs(resolved.nextState.swBaseMs);
+      }
+    },
+    [commitState],
+  );
+
+  // Hydrate + subscribe to real-time cross-device changes via Supabase
+  useEffect(() => {
+    if (!userId || !isSupabaseConfigured) {
+      setSyncStatus('local');
+      return;
+    }
+
+    let cancelled = false;
+
+    const pullLatest = async () => {
+      try {
+        const { data, error } = await supabase
+          .from('focus_timer_state')
+          .select('state')
+          .eq('user_id', userId)
+          .maybeSingle();
+
+        if (cancelled) return;
+        if (error) {
+          const msg = `${error.code ?? ''} ${error.message ?? ''}`.toLowerCase();
+          if (msg.includes('42p01') || msg.includes('focus_timer_state') || msg.includes('does not exist')) {
+            setSyncStatus('setup_needed');
+          }
+          return;
+        }
+        setSyncStatus('live');
+        if (data?.state) {
+          applyRemoteSnapshot(data.state);
+        }
+      } catch {
+        // ignore transient offline fetch
+      }
+    };
+
+    void pullLatest();
+
+    const channel = supabase
+      .channel(`focus-timer-sync-${userId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'focus_timer_state',
+          filter: `user_id=eq.${userId}`,
+        },
+        (payload) => {
+          const row = payload.new as { state?: unknown } | undefined;
+          if (row?.state) {
+            applyRemoteSnapshot(row.state);
+          }
+        },
+      )
+      .subscribe();
+
+    const onVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        void pullLatest();
+      }
+    };
+    window.addEventListener('focus', onVisibilityOrFocus);
+    document.addEventListener('visibilitychange', onVisibilityOrFocus);
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener('focus', onVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', onVisibilityOrFocus);
+      void supabase.removeChannel(channel);
+    };
+  }, [userId, applyRemoteSnapshot]);
+
   const handleWorkCompleted = useCallback((snapshot: PersistedTimerState) => {
-    const { workSeconds } = getPresetDurations(snapshot.preset);
+    const { workSeconds } = getPresetDurations(snapshot.preset, snapshot.customDurations);
     const mins = Math.round(workSeconds / 60);
     void onSessionCompleteRef.current({
       minutes: mins,
@@ -172,7 +346,7 @@ export function useFocusEngine({
     setQuoteIndex((q) => q + 1);
   }, []);
 
-  // If a session completed while the browser tab was closed, log it once on mount
+  // If a session completed while browser tab/phone was closed, log once on mount
   const startupHandledRef = useRef(false);
   useEffect(() => {
     if (startupHandledRef.current) return;
@@ -181,7 +355,7 @@ export function useFocusEngine({
     if (!init) return;
     savePersistedTimerState(init.nextState);
     if (init.finishedWorkCycleId) {
-      playChime();
+      if (init.nextState.soundEnabled) playChime();
       handleWorkCompleted(init.nextState);
     }
   }, [handleWorkCompleted]);
@@ -196,7 +370,17 @@ export function useFocusEngine({
     }
 
     const nextPreset: TimerPreset =
-      externalTrigger.minutes === 10 ? '10m' : externalTrigger.minutes === 50 ? '50/10' : '25/5';
+      externalTrigger.minutes === 12
+        ? '12/3'
+        : externalTrigger.minutes === 50
+          ? '50/10'
+          : externalTrigger.minutes === 10
+            ? 'custom'
+            : '25/5';
+    const nextCustom =
+      externalTrigger.minutes === 10
+        ? { ...cur.customDurations, workMinutes: 10, shortBreakMinutes: 2 }
+        : cur.customDurations;
     const nextSecs = externalTrigger.minutes * 60;
     const nextTaskId = externalTrigger.taskId ?? cur.linkedTaskId;
     const matchedTask = tasksRef.current.find((row) => row.id === nextTaskId);
@@ -204,15 +388,19 @@ export function useFocusEngine({
       ? inferEffortBucketFromCategory(matchedTask.category)
       : cur.effortBucket;
 
+    requestNotificationPermissionLazily();
     const nextState: PersistedTimerState = {
       ...cur,
       activeTab: 'timer',
       preset: nextPreset,
+      customDurations: nextCustom,
       phase: 'work',
       timerRunning: true,
       fullscreenMinimized: false,
       endAtMs: Date.now() + nextSecs * 1000,
       pausedSecondsLeft: nextSecs,
+      pausesCount: 0,
+      distractionsCount: 0,
       linkedTaskId: nextTaskId,
       effortBucket: nextBucket,
       activeCycleId: newCycleId(),
@@ -227,19 +415,33 @@ export function useFocusEngine({
       const cur = timerStateRef.current;
       if (!cur.timerRunning) return;
 
-      const res = resolveTimerState(cur, Date.now());
+      const now = Date.now();
+      const res = resolveTimerState(cur, now);
       if (res.finishedWorkCycleId || res.finishedBreak || res.nextState !== cur) {
+        // Deduplicate cross-device completion: primary originator logs immediately; backup device only if > 2.5s overdue
+        const isOriginator =
+          !cur.updatedByDeviceId ||
+          cur.updatedByDeviceId === deviceIdRef.current ||
+          now - cur.endAtMs > 2500;
+
         commitState(res.nextState, res.secondsLeft);
+
+        if (res.finishedWorkCycleId && isOriginator) {
+          if (res.nextState.soundEnabled) playChime();
+          notifyPhaseFinished(
+            'Focus session complete',
+            res.transitionedBreakKind === 'long_break'
+              ? 'Time for a well-earned Long Break.'
+              : 'Time for a Short Break — step away and stretch.',
+          );
+          handleWorkCompleted(res.nextState);
+        } else if (res.finishedBreak) {
+          if (res.nextState.soundEnabled) playChime();
+          notifyPhaseFinished('Break complete', 'Ready to start your next focus round.');
+          setQuoteIndex((q) => q + 1);
+        }
       } else {
         setSecondsLeft(res.secondsLeft);
-      }
-
-      if (res.finishedWorkCycleId) {
-        playChime();
-        handleWorkCompleted(res.nextState);
-      } else if (res.finishedBreak) {
-        playChime();
-        setQuoteIndex((q) => q + 1);
       }
     };
 
@@ -291,11 +493,13 @@ export function useFocusEngine({
           timerRunning: false,
           endAtMs: 0,
           pausedSecondsLeft: rem,
+          pausesCount: cur.phase === 'work' ? cur.pausesCount + 1 : cur.pausesCount,
         },
         rem,
       );
     } else {
-      const defaultSecs = getPhaseDurationSeconds(cur.preset, cur.phase);
+      requestNotificationPermissionLazily();
+      const defaultSecs = getPhaseDurationSeconds(cur.preset, cur.phase, cur.customDurations);
       const secs = Math.max(1, cur.pausedSecondsLeft > 0 ? cur.pausedSecondsLeft : defaultSecs);
       commitState(
         {
@@ -314,7 +518,7 @@ export function useFocusEngine({
   const stopTimer = useCallback(() => {
     const cur = timerStateRef.current;
     if (!canStopOrResetTimer(cur)) return;
-    const workSeconds = getPhaseDurationSeconds(cur.preset, 'work');
+    const workSeconds = getPhaseDurationSeconds(cur.preset, 'work', cur.customDurations);
     commitState(
       {
         ...cur,
@@ -323,6 +527,8 @@ export function useFocusEngine({
         fullscreenMinimized: false,
         endAtMs: 0,
         pausedSecondsLeft: workSeconds,
+        pausesCount: 0,
+        distractionsCount: 0,
         activeCycleId: null,
       },
       workSeconds,
@@ -331,7 +537,7 @@ export function useFocusEngine({
 
   const skipBreak = useCallback(() => {
     const cur = timerStateRef.current;
-    const workSeconds = getPhaseDurationSeconds(cur.preset, 'work');
+    const workSeconds = getPhaseDurationSeconds(cur.preset, 'work', cur.customDurations);
     commitState(
       {
         ...cur,
@@ -340,10 +546,24 @@ export function useFocusEngine({
         fullscreenMinimized: false,
         endAtMs: 0,
         pausedSecondsLeft: workSeconds,
+        pausesCount: 0,
+        distractionsCount: 0,
         activeCycleId: null,
       },
       workSeconds,
     );
+  }, [commitState]);
+
+  const addOneMinuteBreak = useCallback(() => {
+    const cur = timerStateRef.current;
+    const { nextState, secondsLeft: nextSecs } = extendBreakByOneMinute(cur, Date.now());
+    commitState(nextState, nextSecs);
+  }, [commitState]);
+
+  const recordDistraction = useCallback(() => {
+    const cur = timerStateRef.current;
+    if (cur.phase !== 'work') return;
+    commitState({ ...cur, distractionsCount: cur.distractionsCount + 1 });
   }, [commitState]);
 
   const setActiveTab = useCallback(
@@ -359,7 +579,7 @@ export function useFocusEngine({
     (next: TimerPreset) => {
       const cur = timerStateRef.current;
       if (isHardFocusLocked(cur)) return;
-      const nextWork = getPhaseDurationSeconds(next, 'work');
+      const nextWork = getPhaseDurationSeconds(next, 'work', cur.customDurations);
       commitState(
         {
           ...cur,
@@ -368,9 +588,33 @@ export function useFocusEngine({
           timerRunning: false,
           endAtMs: 0,
           pausedSecondsLeft: nextWork,
+          pausesCount: 0,
+          distractionsCount: 0,
           activeCycleId: null,
         },
         nextWork,
+      );
+    },
+    [commitState],
+  );
+
+  const setCustomDurations = useCallback(
+    (patch: Partial<CustomTimerDurations>) => {
+      const cur = timerStateRef.current;
+      if (isHardFocusLocked(cur)) return;
+      const mergedCustom = clampCustomDurations({ ...cur.customDurations, ...patch });
+      const nextSecs = getPhaseDurationSeconds('custom', cur.phase, mergedCustom);
+      commitState(
+        {
+          ...cur,
+          preset: 'custom',
+          customDurations: mergedCustom,
+          timerRunning: false,
+          endAtMs: 0,
+          pausedSecondsLeft: nextSecs,
+          activeCycleId: null,
+        },
+        nextSecs,
       );
     },
     [commitState],
@@ -411,17 +655,41 @@ export function useFocusEngine({
     [commitState],
   );
 
+  const setAutoStartBreaks = useCallback(
+    (val: boolean) => {
+      const cur = timerStateRef.current;
+      commitState({ ...cur, autoStartBreaks: val });
+    },
+    [commitState],
+  );
+
+  const setAutoStartFocus = useCallback(
+    (val: boolean) => {
+      const cur = timerStateRef.current;
+      commitState({ ...cur, autoStartFocus: val });
+    },
+    [commitState],
+  );
+
+  const setSoundEnabled = useCallback(
+    (val: boolean) => {
+      const cur = timerStateRef.current;
+      commitState({ ...cur, soundEnabled: val });
+    },
+    [commitState],
+  );
+
   const setLinkedTaskId = useCallback(
     (nextId: string) => {
       const cur = timerStateRef.current;
-      const t = tasks.find((row) => row.id === nextId);
+      const t = tasksRef.current.find((row) => row.id === nextId);
       commitState({
         ...cur,
         linkedTaskId: nextId,
         effortBucket: t ? inferEffortBucketFromCategory(t.category) : cur.effortBucket,
       });
     },
-    [commitState, tasks],
+    [commitState],
   );
 
   const setEffortBucket = useCallback(
@@ -435,13 +703,19 @@ export function useFocusEngine({
   const minimizeFullscreen = useCallback(() => {
     const cur = timerStateRef.current;
     if (isHardFocusLocked(cur)) return;
-    commitState({ ...cur, fullscreenMinimized: true });
-  }, [commitState]);
+    const next = { ...cur, fullscreenMinimized: true };
+    timerStateRef.current = next;
+    setTimerState(next);
+    savePersistedTimerState(next);
+  }, []);
 
   const expandFullscreen = useCallback(() => {
     const cur = timerStateRef.current;
-    commitState({ ...cur, fullscreenMinimized: false });
-  }, [commitState]);
+    const next = { ...cur, fullscreenMinimized: false };
+    timerStateRef.current = next;
+    setTimerState(next);
+    savePersistedTimerState(next);
+  }, []);
 
   const swStartPause = useCallback(() => {
     const cur = timerStateRef.current;
@@ -525,7 +799,6 @@ export function useFocusEngine({
         }
       : null;
 
-  // Sync live browser tab title, circular favicon ring, MediaSession & floating PiP window
   useEffect(() => {
     const pip = pipRef.current!;
     if (!runningAny) {
@@ -546,17 +819,8 @@ export function useFocusEngine({
         pip.update(pipSnapshot);
       }
     }
-  }, [
-    runningAny,
-    pipSnapshot,
-    isStopwatch,
-    swStartPause,
-    toggleTimer,
-    swReset,
-    stopTimer,
-  ]);
+  }, [runningAny, pipSnapshot, isStopwatch, swStartPause, toggleTimer, swReset, stopTimer]);
 
-  // Cleanup tab indicators & PiP window when unmounted
   useEffect(() => {
     const pip = pipRef.current!;
     return () => {
@@ -603,8 +867,7 @@ export function useFocusEngine({
     });
     setPipOpen(opened);
     if (opened && !hardLocked) {
-      // Minimize full screen so user can immediately navigate tabs or switch browser windows cleanly
-      commitState({ ...timerStateRef.current, fullscreenMinimized: true });
+      minimizeFullscreen();
       if (document.fullscreenElement) {
         void document.exitFullscreen?.().catch(() => {});
       }
@@ -627,7 +890,7 @@ export function useFocusEngine({
     swReset,
     stopTimer,
     expandFullscreen,
-    commitState,
+    minimizeFullscreen,
   ]);
 
   return {
@@ -640,6 +903,7 @@ export function useFocusEngine({
     savingSw,
     activeQuote,
     pipOpen,
+    syncStatus,
     hardLocked,
     canPause,
     canStopOrReset,
@@ -647,14 +911,20 @@ export function useFocusEngine({
     showMiniPlayer,
     setActiveTab,
     setPreset,
+    setCustomDurations,
     setPhase,
     setLockMode,
     setLongBreakInterval,
+    setAutoStartBreaks,
+    setAutoStartFocus,
+    setSoundEnabled,
     setLinkedTaskId,
     setEffortBucket,
     toggleTimer,
     stopTimer,
     skipBreak,
+    addOneMinuteBreak,
+    recordDistraction,
     minimizeFullscreen,
     expandFullscreen,
     cycleQuote: () => setQuoteIndex((q) => q + 1),

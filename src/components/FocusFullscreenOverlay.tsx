@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowLeft,
   Check,
@@ -13,11 +13,15 @@ import {
   Pause,
   PictureInPicture2,
   Play,
+  Plus,
+  Radio,
   RotateCcw,
   Save,
   SkipForward,
   Sparkles,
   Square,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { EFFORT_BUCKET_META } from '../lib/executionPlan';
@@ -32,7 +36,7 @@ import {
   type PersistedTimerState,
   type TimerPhase,
 } from '../lib/focusTimerState';
-import { getPhaseAccentHex, getPhaseLabel } from '../hooks/useFocusEngine';
+import { getPhaseAccentHex, getPhaseLabel, type TimerSyncStatus } from '../hooks/useFocusEngine';
 import { supportsAnyPip } from '../lib/pipMiniPlayer';
 import type { Task } from '../types';
 import { HoldToConfirmButton } from './MotionPrimitives';
@@ -49,11 +53,15 @@ interface FocusFullscreenOverlayProps {
   linkedTask: Task | null;
   activeQuote: FocusQuote;
   pipOpen: boolean;
+  syncStatus?: TimerSyncStatus;
   onPauseResume: () => void;
   onStop: () => void;
   onSkipBreak: () => void;
+  onAddOneMinuteBreak?: () => void;
   onSelectPhase: (phase: TimerPhase) => void;
   onChangeLongBreakInterval: (interval: number) => void;
+  onToggleSound?: () => void;
+  onRecordDistraction?: () => void;
   onMinimize: () => void;
   onCycleQuote: () => void;
   onTogglePip: () => void;
@@ -82,6 +90,12 @@ function formatEndClockTime(endAtMs: number): string {
   });
 }
 
+function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+}
+
 export function FocusFullscreenOverlay({
   open,
   timerState,
@@ -94,11 +108,15 @@ export function FocusFullscreenOverlay({
   linkedTask,
   activeQuote,
   pipOpen,
+  syncStatus = 'local',
   onPauseResume,
   onStop,
   onSkipBreak,
+  onAddOneMinuteBreak,
   onSelectPhase,
   onChangeLongBreakInterval,
+  onToggleSound,
+  onRecordDistraction,
   onMinimize,
   onCycleQuote,
   onTogglePip,
@@ -117,6 +135,7 @@ export function FocusFullscreenOverlay({
   const [togglingSubId, setTogglingSubId] = useState<string | null>(null);
   const [hardBlockNotice, setHardBlockNotice] = useState(false);
   const [padOpen, setPadOpen] = useState(false);
+  const thoughtInputRef = useRef<HTMLInputElement | null>(null);
 
   const isStopwatch = timerState.activeTab === 'stopwatch';
   const hardLocked = isHardFocusLocked(timerState);
@@ -148,31 +167,65 @@ export function FocusFullscreenOverlay({
   const interval = Math.max(2, timerState.longBreakInterval || 4);
   const cyclesCompletedInSet = timerState.sessionCounts.focus % interval;
   const cyclesUntilLong = interval - cyclesCompletedInSet;
+  const cycleDots = Array.from({ length: interval }, (_, idx) => idx < cyclesCompletedInSet);
 
-  // Escape minimizes in Standard/Break/Stopwatch; blocked in Hard Mode Focus
+  // Keyboard shortcuts (Esc minimize/block, Space play/pause, 1/2/3 phase switch when unlocked)
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      if (padOpen) {
-        setPadOpen(false);
-        return;
-      }
-      if (hardLocked) {
-        e.preventDefault();
-        setHardBlockNotice(true);
-        return;
-      }
-      if (canMinimize) {
-        onMinimize();
-        if (document.fullscreenElement) {
-          void document.exitFullscreen?.().catch(() => {});
+      if (e.key === 'Escape') {
+        if (padOpen) {
+          setPadOpen(false);
+          return;
         }
+        if (hardLocked) {
+          e.preventDefault();
+          setHardBlockNotice(true);
+          return;
+        }
+        if (canMinimize) {
+          onMinimize();
+          if (document.fullscreenElement) {
+            void document.exitFullscreen?.().catch(() => {});
+          }
+        }
+        return;
+      }
+
+      if (isTypingTarget(e.target)) return;
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (isStopwatch) {
+          onSwStartPause?.();
+        } else if (canPause) {
+          onPauseResume();
+        } else {
+          setHardBlockNotice(true);
+        }
+        return;
+      }
+
+      if (!isStopwatch && !hardLocked) {
+        if (e.key === '1') onSelectPhase('work');
+        else if (e.key === '2') onSelectPhase('short_break');
+        else if (e.key === '3') onSelectPhase('long_break');
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, hardLocked, canMinimize, onMinimize, padOpen]);
+  }, [
+    open,
+    hardLocked,
+    canMinimize,
+    canPause,
+    isStopwatch,
+    onMinimize,
+    onPauseResume,
+    onSwStartPause,
+    onSelectPhase,
+    padOpen,
+  ]);
 
   useEffect(() => {
     if (!hardBlockNotice) return;
@@ -218,6 +271,11 @@ export function FocusFullscreenOverlay({
     }
   };
 
+  const openDistractionPad = () => {
+    setPadOpen(true);
+    window.setTimeout(() => thoughtInputRef.current?.focus(), 60);
+  };
+
   const handleParkSubmit = async (e: FormEvent) => {
     e.preventDefault();
     const trimmed = thought.trim();
@@ -225,6 +283,7 @@ export function FocusFullscreenOverlay({
     setSavingThought(true);
     try {
       await onParkThought(trimmed, linkedTask);
+      onRecordDistraction?.();
       setThought('');
       setParkedConfirm(true);
       window.setTimeout(() => setParkedConfirm(false), 2200);
@@ -280,10 +339,10 @@ export function FocusFullscreenOverlay({
         }}
       />
 
-      {/* Top Row: Minimal Corner Controls + Centered Phase Pill Bar */}
+      {/* Top Row: Corner Controls + Centered Phase Pill Bar */}
       <header className="relative z-10 max-w-6xl w-full mx-auto flex flex-col items-center gap-3">
         <div className="w-full flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {hardLocked ? (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-[#d6ff4d]/35 bg-[#d6ff4d]/15 px-3 py-1.5 mono-label text-[11px] font-semibold text-[#d6ff4d]">
                 <Lock className="w-3 h-3" aria-hidden="true" />
@@ -300,6 +359,16 @@ export function FocusFullscreenOverlay({
               </button>
             )}
 
+            {syncStatus === 'live' && (
+              <span
+                title="Synced live across your desktop and mobile sessions"
+                className="rounded-full border border-emerald-400/25 bg-emerald-400/10 px-2.5 py-1 mono-label text-[10px] text-emerald-300 inline-flex items-center gap-1.5"
+              >
+                <Radio className="w-2.5 h-2.5" aria-hidden="true" />
+                Cross-device live
+              </span>
+            )}
+
             {hardBlockNotice && (
               <span className="rounded-full border border-amber-300/40 bg-amber-400/15 px-3 py-1.5 mono-label text-[11px] text-amber-200">
                 Locked until Break begins
@@ -308,9 +377,25 @@ export function FocusFullscreenOverlay({
           </div>
 
           <div className="flex items-center gap-2">
+            {onToggleSound && (
+              <button
+                type="button"
+                onClick={onToggleSound}
+                title={timerState.soundEnabled ? 'Mute end chime' : 'Enable end chime'}
+                aria-label={timerState.soundEnabled ? 'Mute end chime' : 'Enable end chime'}
+                className="rounded-full border border-white/15 bg-white/[0.06] hover:bg-white/15 p-2 text-white/80 transition"
+              >
+                {timerState.soundEnabled ? (
+                  <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+                ) : (
+                  <VolumeX className="w-3.5 h-3.5 text-white/50" aria-hidden="true" />
+                )}
+              </button>
+            )}
+
             <button
               type="button"
-              onClick={() => setPadOpen((v) => !v)}
+              onClick={openDistractionPad}
               className={`rounded-full border px-3 py-1.5 mono-label text-[11px] inline-flex items-center gap-1.5 transition ${
                 padOpen
                   ? 'border-[#d6ff4d]/60 bg-[#d6ff4d]/15 text-[#d6ff4d]'
@@ -318,7 +403,12 @@ export function FocusFullscreenOverlay({
               }`}
             >
               <ListTodo className="w-3.5 h-3.5" aria-hidden="true" />
-              {linkedTask ? 'Task & Pad' : 'Thought Pad'}
+              Note distraction
+              {timerState.distractionsCount > 0 && (
+                <span className="rounded-full bg-white/15 px-1.5 py-0.5 text-[10px] tabular-nums">
+                  {timerState.distractionsCount}
+                </span>
+              )}
             </button>
 
             {!document.fullscreenElement && (
@@ -385,7 +475,7 @@ export function FocusFullscreenOverlay({
                     onChange={(e) => onChangeLongBreakInterval(Number(e.target.value))}
                     className="bg-white/10 text-white rounded-full px-2 py-0.5 border border-white/15 focus:outline-none cursor-pointer"
                   >
-                    {[2, 3, 4, 5, 6].map((n) => (
+                    {[2, 3, 4, 5, 6, 7, 8].map((n) => (
                       <option key={n} value={n} className="text-black">
                         {n}
                       </option>
@@ -394,12 +484,12 @@ export function FocusFullscreenOverlay({
                 ) : (
                   <b className="text-white/85">{interval}</b>
                 )}{' '}
-                focus rounds
+                rounds
               </span>
               <span>·</span>
               <span>
                 {cyclesUntilLong === 1
-                  ? 'Next completion triggers Long Break'
+                  ? 'Long Break next'
                   : `${cyclesUntilLong} more until Long Break`}
               </span>
             </div>
@@ -407,7 +497,7 @@ export function FocusFullscreenOverlay({
         ) : (
           <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] backdrop-blur-xl px-4 py-1.5 mono-label text-xs text-white/90">
             <Clock className="w-3.5 h-3.5 text-[#5bc5ff]" aria-hidden="true" />
-            <span>Live Chronograph Stopwatch</span>
+            <span>Flowtime / Stopwatch</span>
             {timerState.swLaps.length > 0 && (
               <span className="rounded-full bg-[#5bc5ff] text-[#07090d] px-2 py-0.5 text-[10px] font-bold">
                 {timerState.swLaps.length} laps
@@ -419,7 +509,6 @@ export function FocusFullscreenOverlay({
 
       {/* Center Hero: Luminous Circular Chronograph Wheel + 3-Button Dock + Quote */}
       <main className="relative z-10 max-w-2xl w-full mx-auto my-auto py-4 flex flex-col items-center text-center cp-wheel-enter">
-        {/* Wheel Container */}
         <div className="relative w-[290px] h-[290px] sm:w-[350px] sm:h-[350px] flex items-center justify-center">
           <div
             aria-hidden="true"
@@ -535,7 +624,7 @@ export function FocusFullscreenOverlay({
             </g>
           </svg>
 
-          {/* Center Time Readout + Glass Status Pill (matching screenshot layout) */}
+          {/* Center Time Readout + Glass Status Pill + Cycle Dots */}
           <div className="absolute inset-0 flex flex-col items-center justify-center px-8 pointer-events-none">
             <div className="font-bold tracking-[-0.055em] leading-none tabular-nums text-[3.4rem] sm:text-[4.4rem] flex items-center select-none">
               <span>{minsPart}</span>
@@ -560,6 +649,24 @@ export function FocusFullscreenOverlay({
               <span>{phaseLabel}</span>
             </div>
 
+            {/* Cycle Dots (● ● ○ ○) for non-color progress */}
+            {!isStopwatch && (
+              <div
+                className="mt-2 flex items-center gap-1.5"
+                aria-label={`Cycle ${cyclesCompletedInSet} of ${interval}`}
+              >
+                {cycleDots.map((filled, idx) => (
+                  <span
+                    key={idx}
+                    className={`w-2 h-2 rounded-full transition ${
+                      filled ? 'scale-110' : 'border border-white/35 bg-transparent'
+                    }`}
+                    style={filled ? { backgroundColor: accentHex } : undefined}
+                  />
+                ))}
+              </div>
+            )}
+
             <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5 mono-label text-[10px] text-white/55">
               {endsAtText ? (
                 <span>Ends at {endsAtText}</span>
@@ -576,7 +683,7 @@ export function FocusFullscreenOverlay({
           </div>
         </div>
 
-        {/* 3-Button Centered Control Dock (Stop | Pause/Resume | Mini Player PiP) */}
+        {/* Control Dock: Give up/Stop | Pause/Resume | Mini Player PiP + Break Actions */}
         <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
           {isStopwatch ? (
             <>
@@ -656,13 +763,17 @@ export function FocusFullscreenOverlay({
             </>
           ) : (
             <>
-              {/* Left Stop Button */}
+              {/* Give Up / Stop Button (abandoned focus isn't counted per spec) */}
               {canStop && (
                 <button
                   type="button"
                   onClick={onStop}
-                  aria-label={isBreak ? 'End break' : 'Stop session'}
-                  title={isBreak ? 'End break' : 'Stop session'}
+                  aria-label={isBreak ? 'End break' : 'Give up session'}
+                  title={
+                    isBreak
+                      ? 'End break'
+                      : 'Give up (abandoned sessions do not count toward your Pomodoro cycle)'
+                  }
                   className="w-12 h-12 rounded-full border border-white/20 bg-white/[0.07] hover:bg-white/15 inline-flex items-center justify-center transition"
                 >
                   <Square className="w-4 h-4" aria-hidden="true" />
@@ -699,7 +810,7 @@ export function FocusFullscreenOverlay({
                 </div>
               )}
 
-              {/* Right Mini Player / PiP Button (matches uploaded screenshot!) */}
+              {/* Right Mini Player / PiP Button */}
               {supportsAnyPip() && (
                 <button
                   type="button"
@@ -713,6 +824,18 @@ export function FocusFullscreenOverlay({
                   }`}
                 >
                   <PictureInPicture2 className="w-4 h-4" aria-hidden="true" />
+                </button>
+              )}
+
+              {/* Research Spec Break Controls: +1 min & Skip Break */}
+              {isBreak && onAddOneMinuteBreak && (
+                <button
+                  type="button"
+                  onClick={onAddOneMinuteBreak}
+                  className="px-3.5 py-2.5 rounded-full border border-white/20 bg-white/[0.05] hover:bg-white/15 mono-label text-xs inline-flex items-center gap-1 transition"
+                >
+                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                  1m
                 </button>
               )}
 
@@ -730,12 +853,18 @@ export function FocusFullscreenOverlay({
           )}
         </div>
 
-        {/* Editorial Motivational / Focus Quote below Dock (clickable to cycle) */}
+        {/* Break Guidance Suggestion or Focus Quote */}
+        {isBreak ? (
+          <p className="mt-6 max-w-md mx-auto px-4 text-xs sm:text-sm text-[#7cc6ff]/90 leading-relaxed">
+            Real break tip: stand up, stretch your shoulders, drink water, and look away from the screen.
+          </p>
+        ) : null}
+
         <button
           type="button"
           onClick={onCycleQuote}
           title="Click for next quote"
-          className="mt-7 max-w-lg mx-auto px-4 group cursor-pointer"
+          className="mt-5 max-w-lg mx-auto px-4 group cursor-pointer"
         >
           <blockquote className="font-serif italic text-base sm:text-lg text-white/75 group-hover:text-white/95 leading-relaxed transition-colors">
             “{activeQuote.text}”
@@ -748,7 +877,6 @@ export function FocusFullscreenOverlay({
           )}
         </button>
 
-        {/* Live Stopwatch Laps */}
         {isStopwatch && timerState.swLaps.length > 0 && (
           <div className="mt-5 w-full max-w-xs rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-2.5 text-left">
             <ol className="max-h-20 overflow-y-auto space-y-1 text-xs font-mono tabular-nums text-white/80">
@@ -766,25 +894,31 @@ export function FocusFullscreenOverlay({
       {/* Subtle Footer Meta */}
       <footer className="relative z-10 max-w-6xl w-full mx-auto flex flex-wrap items-center justify-center gap-2 mono-label text-[10px] text-white/45">
         <span>{effortMeta.label}</span>
+        {timerState.pausesCount > 0 && (
+          <>
+            <span>·</span>
+            <span>{timerState.pausesCount} pauses</span>
+          </>
+        )}
         <span>·</span>
         <span>
           {hardLocked
             ? 'Hard Mode active: Pause, Stop & Minimize unlock during Break'
-            : 'Press Esc or Dashboard to switch to Mini Player'}
+            : 'Space: Pause/Resume · 1/2/3: Switch mode · Esc: Mini Player'}
         </span>
       </footer>
 
-      {/* Expandable Slide-Over Task & Thought Pad */}
+      {/* Expandable Slide-Over Task & Distraction Pad */}
       {padOpen && (
         <div
           role="region"
-          aria-label="Task steps and thought pad"
+          aria-label="Task steps and distraction pad"
           className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-[95] w-[calc(100vw-2rem)] max-w-sm rounded-3xl border border-white/15 bg-[#0e121b]/95 backdrop-blur-xl p-5 shadow-2xl space-y-4 cp-menu-in"
         >
           <div className="flex items-center justify-between gap-2">
             <span className="mono-label text-[11px] text-white/75 inline-flex items-center gap-1.5">
               {isBreak ? <Coffee className="w-3.5 h-3.5 text-[#5bc5ff]" /> : <NotebookPen className="w-3.5 h-3.5 text-[#d6ff4d]" />}
-              Session Pad · {todayMinutes}/120m today
+              Distraction & Task Pad · {todayMinutes}/120m
             </span>
             <button
               type="button"
@@ -857,7 +991,7 @@ export function FocusFullscreenOverlay({
             <form onSubmit={handleParkSubmit} className="space-y-2">
               <div className="flex items-center justify-between">
                 <label htmlFor="fs-park-thought" className="mono-label text-[10px] text-white/65">
-                  Park distracting thought
+                  Note an interruption and return to work
                 </label>
                 {parkedConfirm && (
                   <span className="mono-label text-[10px] text-[#d6ff4d]">Saved!</span>
@@ -865,11 +999,12 @@ export function FocusFullscreenOverlay({
               </div>
               <div className="flex gap-1.5">
                 <input
+                  ref={thoughtInputRef}
                   id="fs-park-thought"
                   type="text"
                   value={thought}
                   onChange={(e) => setThought(e.target.value)}
-                  placeholder="Save for after this wheel…"
+                  placeholder="Save thought for after this block…"
                   className="flex-1 min-w-0 rounded-full border border-white/20 bg-black/40 px-3.5 py-1.5 text-xs text-white placeholder:text-white/40 focus:outline-none focus:border-[#d6ff4d]"
                 />
                 <button
