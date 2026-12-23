@@ -8,6 +8,32 @@ export function formatLocalDate(d: Date = new Date()): string {
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 }
 
+const KOLKATA_TIMEZONE = 'Asia/Kolkata';
+
+/** Returns YYYY-MM-DD in Asia/Kolkata regardless of device timezone. */
+export function getKolkataDateStr(d: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: KOLKATA_TIMEZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(d);
+  const year = parts.find((p) => p.type === 'year')?.value ?? '2026';
+  const month = parts.find((p) => p.type === 'month')?.value ?? '01';
+  const day = parts.find((p) => p.type === 'day')?.value ?? '01';
+  return `${year}-${month}-${day}`;
+}
+
+/** Returns HH:MM (24h) in Asia/Kolkata. */
+export function getKolkataTimeStr(d: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: KOLKATA_TIMEZONE,
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(d);
+}
+
 export function addDaysToDate(d: Date, days: number): Date {
   const copy = new Date(d);
   copy.setDate(copy.getDate() + days);

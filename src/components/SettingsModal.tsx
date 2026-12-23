@@ -260,7 +260,7 @@ export function SettingsModal({
                 <div className="rounded-2xl border border-[var(--line)] bg-[var(--gray)] p-3 space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <span className="mono-label text-[10px] text-[var(--mut)]">
-                      Live Context Preview (Recovery excluded)
+                      Live Context Preview
                     </span>
                     <div className="flex gap-1">
                       {(['coach', 'mentor', 'interview'] as CoachMode[]).map((m) => (
@@ -363,7 +363,6 @@ export function SettingsModal({
                 <p className="text-[var(--mut)] leading-relaxed">
                   Automatically sends WhatsApp reminders for your live deadlines at{' '}
                   <b>24 hours before</b>, <b>1 hour before</b>, and <b>when reached</b> (in IST).
-                  Private Recovery items are never included.
                 </p>
               </div>
 

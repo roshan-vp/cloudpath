@@ -9,7 +9,6 @@ import { HeroHeader, type AppTab } from './components/HeroHeader';
 import { LearningLabSection } from './components/LearningLabSection';
 import { LoginPage } from './components/LoginPage';
 import { AppBootSkeleton } from './components/MotionPrimitives';
-import { RecoverySection } from './components/RecoverySection';
 import { SettingsModal } from './components/SettingsModal';
 import { StreakCard } from './components/StreakCard';
 import { StreakCelebrationModal } from './components/StreakCelebrationModal';
@@ -20,7 +19,6 @@ import { useAuth } from './hooks/useAuth';
 import { useCoach } from './hooks/useCoach';
 import { useFocusEngine } from './hooks/useFocusEngine';
 import { useLearningLab } from './hooks/useLearningLab';
-import { useRecovery } from './hooks/useRecovery';
 import { useTasks } from './hooks/useTasks';
 import { useTheme } from './hooks/useTheme';
 import { useToast } from './hooks/useToast';
@@ -96,7 +94,6 @@ export default function App() {
     freezeThresholdHours,
   );
   const learning = useLearningLab(userId, showToast);
-  const recovery = useRecovery(userId, showToast);
   const coach = useCoach(userId, showToast, {
     botProfile: userSettings.botProfile,
     checklistTotalCount: userSettings.checklistItems.length,
@@ -513,23 +510,6 @@ export default function App() {
               executionState={executionState}
               onSaveWeeklyReview={handleSaveWeeklyReview}
               studyStreak={tracker.streakStats}
-            />
-          )}
-
-          {activeTab === 'recovery' && (
-            <RecoverySection
-              todayStr={recovery.todayStr}
-              loading={recovery.loading}
-              migrationMissing={recovery.migrationMissing}
-              stats={recovery.stats}
-              checkins={recovery.checkins}
-              slips={recovery.slips}
-              urges={recovery.urges}
-              articleProgress={recovery.articleProgress}
-              onSaveCheckin={recovery.saveCheckin}
-              onLogUrge={recovery.logUrge}
-              onLogSlip={recovery.logSlip}
-              onSaveArticle={recovery.saveArticleProgress}
             />
           )}
         </main>

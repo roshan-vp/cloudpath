@@ -7,7 +7,6 @@ import {
   Code2,
   Copy,
   Layers,
-  ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   X,
@@ -144,10 +143,6 @@ export function BotContextWindow({
             <div className="w-28 h-2 rounded-full bg-[var(--gray)] border border-[var(--line)] overflow-hidden">
               <div className="h-full bg-[#d6ff4d]" style={{ width: `${Math.max(4, budgetPct)}%` }} />
             </div>
-            <span className="inline-flex items-center gap-1 text-[11px] text-emerald-500 font-medium">
-              <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-              Recovery excluded
-            </span>
           </div>
         </div>
 

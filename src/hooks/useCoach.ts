@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { buildConversationMemoryDigest, buildTimeFlowContext } from '../lib/botContext';
 import { buildCoachThreads } from '../lib/coachThreads';
 import { formatFriendlyAiError, formatFriendlyFallbackNote } from '../lib/friendlyErrors';
-import { getKolkataDateStr } from '../lib/recovery';
+import { getKolkataDateStr } from '../lib/dates';
 import { getEdgeFunctionErrorMessage, supabase } from '../lib/supabase';
 import type {
   BotProfile,

@@ -1,6 +1,5 @@
-import { addDaysStr } from './dates';
+import { addDaysStr, getKolkataDateStr, getKolkataTimeStr } from './dates';
 import type { StudyTotals } from './dates';
-import { getKolkataDateStr, getKolkataTimeStr } from './recovery';
 import type { StreakStats } from './streaks';
 import type {
   BotProfile,

@@ -1,5 +1,4 @@
-import { addDaysStr } from './dates';
-import { getKolkataDateStr } from './recovery';
+import { addDaysStr, getKolkataDateStr } from './dates';
 import type { CoachMessage, CoachMode } from '../types';
 
 export type ThreadTimeBucket = 'Today' | 'Yesterday' | 'Previous 7 Days' | 'Earlier';

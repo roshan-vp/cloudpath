@@ -424,26 +424,6 @@ export function TaskQueueSkeleton() {
   );
 }
 
-export function RecoverySkeleton() {
-  return (
-    <div className="space-y-4" aria-busy="true" aria-label="Loading recovery">
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        {[0, 1, 2, 3].map((i) => (
-          <div
-            key={i}
-            className="rounded-[24px] p-5 bg-[var(--gray)] border border-[var(--line)] space-y-2.5"
-          >
-            <div className="h-3 w-20 rounded-full cp-skeleton" />
-            <div className="h-8 w-16 rounded-xl cp-skeleton" />
-            <div className="h-3 w-24 rounded-full cp-skeleton" />
-          </div>
-        ))}
-      </div>
-      <div className="h-48 rounded-[24px] border border-[var(--line)] cp-skeleton" />
-    </div>
-  );
-}
-
 export function AppBootSkeleton() {
   return (
     <div

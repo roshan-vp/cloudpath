@@ -12,7 +12,7 @@ import type { BotProfile, Deadline, SkillMastery, Task } from '../types';
 import { LiveClockDeadlines } from './LiveClockDeadlines';
 import { GlidingTabs, useMagnetic } from './MotionPrimitives';
 
-export type ActiveTab = 'today' | 'learning' | 'review' | 'recovery';
+export type ActiveTab = 'today' | 'learning' | 'review';
 export type AppTab = ActiveTab;
 
 interface HeroHeaderProps {
@@ -42,7 +42,6 @@ const TABS: Array<{ id: ActiveTab; label: string }> = [
   { id: 'today', label: 'Today & Tasks' },
   { id: 'learning', label: 'Learning Lab' },
   { id: 'review', label: 'Review & Stats' },
-  { id: 'recovery', label: 'Recovery' },
 ];
 
 export function HeroHeader({
