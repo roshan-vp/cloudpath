@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calculateStreakStats } from './streaks';
+import { calculateStreakStats, isLateNightStreakWindow } from './streaks';
 
 describe('calculateStreakStats', () => {
   it('returns zero stats when no checkins exist', () => {
@@ -77,5 +77,38 @@ describe('calculateStreakStats', () => {
     expect(highWeek.freezeQualified).toBe(true);
     expect(highWeek.canUseShield).toBe(true);
     expect(highWeek.weeklyAvgHours).toBeGreaterThanOrEqual(1.5);
+  });
+
+  it('permits 10-minute streak fallback ONLY after 11:00 PM when 2 hours were not completed', () => {
+    expect(isLateNightStreakWindow(new Date('2026-12-24T22:59:00'))).toBe(false);
+    expect(isLateNightStreakWindow(new Date('2026-12-24T23:00:00'))).toBe(true);
+
+    // Before 11 PM with 30m logged (even if bad_day DB row existed): NOT allowed
+    const before11 = calculateStreakStats([], '2026-12-24', [], {
+      byDayMinutes: { '2026-12-24': 30 },
+      badDayDates: ['2026-12-24'],
+      lateNightTodayMinutes: 0,
+      isLateNightWindow: false,
+    });
+    expect(before11.checkedToday).toBe(false);
+    expect(before11.savedByLateNightFallback).toBe(false);
+
+    // After 11 PM, still 0m logged after 11 PM (only 30m from afternoon): NOT enough yet
+    const after11NeedWork = calculateStreakStats([], '2026-12-24', [], {
+      byDayMinutes: { '2026-12-24': 30 },
+      lateNightTodayMinutes: 0,
+      isLateNightWindow: true,
+    });
+    expect(after11NeedWork.checkedToday).toBe(false);
+    expect(after11NeedWork.lateNightWindowOpen).toBe(true);
+
+    // After 11 PM with 10m done after 11 PM -> streak saved!
+    const after11Saved = calculateStreakStats([], '2026-12-24', [], {
+      byDayMinutes: { '2026-12-24': 40 },
+      lateNightTodayMinutes: 10,
+      isLateNightWindow: true,
+    });
+    expect(after11Saved.checkedToday).toBe(true);
+    expect(after11Saved.savedByLateNightFallback).toBe(true);
   });
 });

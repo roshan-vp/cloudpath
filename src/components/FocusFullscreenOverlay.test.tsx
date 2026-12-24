@@ -57,6 +57,7 @@ describe('FocusFullscreenOverlay & Engine', () => {
 
     const studyTotals = {
       todaySeconds: 0,
+      lateNightTodaySeconds: 0,
       weekSeconds: 0,
       monthSeconds: 0,
       allTimeSeconds: 0,

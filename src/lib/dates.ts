@@ -92,6 +92,7 @@ export function formatHoursDecimal(totalSeconds: number): string {
 
 export interface StudyTotals {
   todaySeconds: number;
+  lateNightTodaySeconds: number;
   weekSeconds: number;
   monthSeconds: number;
   allTimeSeconds: number;
@@ -107,8 +108,11 @@ export function computeStudyTotals(
   const todayStr = formatLocalDate(now);
   const weekStartStr = getWeekStartStr(now);
   const monthPrefix = todayStr.slice(0, 7);
+  const lateStartMs = new Date(`${todayStr}T23:00:00`).getTime();
+  const dayEndMs = new Date(`${addDaysStr(todayStr, 1)}T00:00:00`).getTime();
 
   let todaySeconds = 0;
+  let lateNightTodaySeconds = 0;
   let weekSeconds = 0;
   let monthSeconds = 0;
   let allTimeSeconds = 0;
@@ -131,6 +135,12 @@ export function computeStudyTotals(
         todayPomodoroCount++;
       }
     }
+    if (!Number.isNaN(d.getTime()) && !Number.isNaN(lateStartMs) && !Number.isNaN(dayEndMs)) {
+      const startMs = d.getTime();
+      const endMs = startMs + secs * 1000;
+      const overlapMs = Math.max(0, Math.min(endMs, dayEndMs) - Math.max(startMs, lateStartMs));
+      lateNightTodaySeconds += Math.round(overlapMs / 1000);
+    }
     if (dayStr >= weekStartStr && dayStr <= todayStr) {
       weekSeconds += secs;
     }
@@ -145,6 +155,7 @@ export function computeStudyTotals(
 
   return {
     todaySeconds,
+    lateNightTodaySeconds,
     weekSeconds,
     monthSeconds,
     allTimeSeconds,

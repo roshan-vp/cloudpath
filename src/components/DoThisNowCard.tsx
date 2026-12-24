@@ -1,11 +1,11 @@
-import { ArrowRight, Flame, Play } from 'lucide-react';
+import { ArrowRight, Flame, Lock, Play } from 'lucide-react';
 import type { Task, TaskPriority } from '../types';
 import { useMagnetic } from './MotionPrimitives';
 
 interface DoThisNowCardProps {
   tasks: Task[];
   todayStr: string;
-  badDayActive: boolean;
+  lateNightWindowOpen?: boolean;
   onStartFocus: (taskId: string | null, minutes: 25 | 10) => void;
   onCompleteTask?: (taskId: string) => void;
 }
@@ -32,7 +32,7 @@ export function pickNextTask(tasks: Task[], todayStr: string): Task | null {
 export function DoThisNowCard({
   tasks,
   todayStr,
-  badDayActive,
+  lateNightWindowOpen = false,
   onStartFocus,
   onCompleteTask,
 }: DoThisNowCardProps) {
@@ -59,8 +59,8 @@ export function DoThisNowCard({
                 )}
               </>
             )}
-            {badDayActive && (
-              <span className="mono-label text-xs text-[#d6ff4d]">· 10-min mode</span>
+            {lateNightWindowOpen && (
+              <span className="mono-label text-xs text-[#d6ff4d]">· 11 PM+ 10m save open</span>
             )}
           </div>
 
@@ -99,10 +99,19 @@ export function DoThisNowCard({
           <button
             type="button"
             onClick={() => onStartFocus(nextTask?.id ?? null, 10)}
+            title={
+              lateNightWindowOpen
+                ? 'After 11:00 PM: 10m timer work saves today’s streak'
+                : 'Starts a 10m focus block (streak rescue only unlocks after 11:00 PM)'
+            }
             className="flex-1 sm:flex-none px-4 py-3 rounded-full border border-white/35 bg-white/10 text-white mono-label text-xs font-medium inline-flex items-center justify-center gap-1.5 hover:bg-white/20 transition"
           >
-            <Flame className="w-3.5 h-3.5 text-[#d6ff4d]" aria-hidden="true" />
-            10-min fallback
+            {lateNightWindowOpen ? (
+              <Flame className="w-3.5 h-3.5 text-[#d6ff4d]" aria-hidden="true" />
+            ) : (
+              <Lock className="w-3.5 h-3.5 text-white/70" aria-hidden="true" />
+            )}
+            {lateNightWindowOpen ? '10m Rescue (11 PM+)' : '10m block'}
           </button>
 
           {nextTask && onCompleteTask && (

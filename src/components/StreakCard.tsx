@@ -1,4 +1,4 @@
-import { Shield, Snowflake, Volume2, VolumeX, X } from 'lucide-react';
+import { Lock, Play, Shield, Snowflake, Volume2, VolumeX, X } from 'lucide-react';
 import {
   type StreakStats,
   type WeeklyFreezeThresholdHours,
@@ -7,30 +7,32 @@ import { StreakFlameSvg } from './StreakCelebrationModal';
 
 interface StreakCardProps {
   stats: StreakStats;
-  badDayActive: boolean;
   soundMuted: boolean;
   onToggleSound: () => void;
   onChangeFreezeThreshold: (hours: WeeklyFreezeThresholdHours) => void;
   onToggleDone: () => void;
+  onStartLateNightRescue?: () => void;
   onUseWeeklyShield?: () => void;
 }
 
 export function StreakCard({
   stats,
-  badDayActive,
   soundMuted,
   onToggleSound,
   onChangeFreezeThreshold,
   onToggleDone,
+  onStartLateNightRescue,
   onUseWeeklyShield,
 }: StreakCardProps) {
-  const dailyGoalMins = badDayActive ? 10 : stats.dailyTargetMinutes;
+  const dailyGoalMins = stats.dailyTargetMinutes;
   const pct = Math.min(100, Math.round((stats.todayFocusMinutes / dailyGoalMins) * 100));
   const minsRemaining = Math.max(0, dailyGoalMins - stats.todayFocusMinutes);
+  const lateNightMinsRemaining = Math.max(0, 10 - stats.lateNightTodayMinutes);
+  const canRescueAfter11 = stats.lateNightWindowOpen && stats.todayFocusMinutes < dailyGoalMins;
 
   const message = stats.checkedToday
-    ? badDayActive
-      ? 'Bad-day 10-min minimum verified. Streak lit.'
+    ? stats.savedByLateNightFallback
+      ? 'Saved via 10m late-night timer work (after 11:00 PM). Flame lit!'
       : '2+ hours of timer work logged today. Flame lit!'
     : stats.missedYesterday
       ? stats.canUseShield
@@ -38,9 +40,11 @@ export function StreakCard({
         : stats.shieldUsedThisWeek
           ? `Yesterday protected by Streak Freeze. Log ${minsRemaining}m today!`
           : `Missed yesterday (weekly avg ${stats.weeklyAvgHours}h < ${stats.weeklyAvgHoursRequired}h). Complete ${minsRemaining}m today.`
-      : minsRemaining > 0
-        ? `${minsRemaining}m more on Focus Timer or Stopwatch to ignite today's 2h streak.`
-        : '2h target reached — ignite today!';
+      : canRescueAfter11
+        ? `After 11:00 PM rescue unlocked: log ${lateNightMinsRemaining > 0 ? `${lateNightMinsRemaining}m` : '10m'} timer work now to save today's streak.`
+        : minsRemaining > 0
+          ? `${minsRemaining}m more on Focus Timer or Stopwatch to ignite today's 2h streak.`
+          : '2h target reached — ignite today!';
 
   return (
     <div
@@ -150,11 +154,43 @@ export function StreakCard({
           }`}
         >
           {stats.checkedToday
-            ? '2h Streak Lit ✓'
+            ? stats.savedByLateNightFallback
+              ? '10m Late-Night Save ✓'
+              : '2h Streak Lit ✓'
             : stats.todayFocusMinutes >= dailyGoalMins
               ? 'Ignite Today’s Streak 🔥'
-              : `Log ${minsRemaining}m timer work to ignite`}
+              : canRescueAfter11 && stats.lateNightTodayMinutes >= 10
+                ? 'Ignite 10m After-11PM Save 🔥'
+                : `Log ${minsRemaining}m timer work to ignite`}
         </button>
+
+        {/* Late-Night 10m Rescue Gate (Only Permissible After 11:00 PM) */}
+        {!stats.checkedToday && (
+          <div className="rounded-2xl bg-[#04286e]/40 border border-white/15 px-3 py-2 flex items-center justify-between gap-2 text-[11px]">
+            {canRescueAfter11 ? (
+              <>
+                <span className="text-white/95 font-medium">
+                  11 PM+ 10m rescue: <b className="text-[#d6ff4d] tabular-nums">{stats.lateNightTodayMinutes}/10m</b>
+                </span>
+                {onStartLateNightRescue && stats.lateNightTodayMinutes < 10 && (
+                  <button
+                    type="button"
+                    onClick={onStartLateNightRescue}
+                    className="shrink-0 px-2.5 py-1 rounded-full bg-[#d6ff4d] text-[#0b0d12] mono-label text-[10px] font-semibold inline-flex items-center gap-1 hover:brightness-95 transition"
+                  >
+                    <Play className="w-2.5 h-2.5 fill-current" aria-hidden="true" />
+                    Start 10m
+                  </button>
+                )}
+              </>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 text-white/75">
+                <Lock className="w-3 h-3 shrink-0" aria-hidden="true" />
+                10m streak rescue only allowed after 11:00 PM
+              </span>
+            )}
+          </div>
+        )}
 
         {/* Earned Streak Freeze Status + Weekly Avg Gate Selector */}
         <div className="rounded-2xl bg-[#04286e]/40 border border-white/15 px-3 py-2 space-y-1.5">

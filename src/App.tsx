@@ -42,6 +42,7 @@ import {
   type ExecutionPlanState,
 } from './lib/executionPlan';
 import {
+  isLateNightStreakWindow,
   loadFreezeThresholdHours,
   saveFreezeThresholdHours,
   type WeeklyFreezeThresholdHours,
@@ -157,7 +158,8 @@ export default function App() {
     }) => {
       const wasCheckedBefore = tracker.streakStats.checkedToday;
       const prevMins = tracker.streakStats.todayFocusMinutes;
-      const targetMins = tracker.todayCheckin?.bad_day ? 10 : 120;
+      const prevLateMins = tracker.streakStats.lateNightTodayMinutes;
+      const lateNightAllowed = isLateNightStreakWindow();
       const addedMins = Math.round(
         params.durationSeconds > 0 ? params.durationSeconds / 60 : params.minutes,
       );
@@ -172,7 +174,17 @@ export default function App() {
           },
         }));
       }
-      if (saved && !wasCheckedBefore && prevMins < targetMins && prevMins + addedMins >= targetMins) {
+      const reached2Hours = prevMins < 120 && prevMins + addedMins >= 120;
+      const savedViaLateNight =
+        lateNightAllowed &&
+        prevMins + addedMins < 120 &&
+        prevLateMins < 10 &&
+        prevLateMins + addedMins >= 10;
+
+      if (saved && savedViaLateNight) {
+        void tracker.upsertTodayCheckin({ done: true, bad_day: true });
+      }
+      if (saved && !wasCheckedBefore && (reached2Hours || savedViaLateNight)) {
         setCelebrationVariant('ignite');
       }
       return saved;
@@ -401,10 +413,10 @@ export default function App() {
               <DoThisNowCard
                 tasks={tasksApi.tasks}
                 todayStr={tasksApi.todayStr}
-                badDayActive={Boolean(tracker.todayCheckin?.bad_day)}
+                lateNightWindowOpen={tracker.streakStats.lateNightWindowOpen}
                 onStartFocus={(taskId, minutes) => {
                   setFocusTrigger({ key: Date.now(), minutes, taskId });
-                  if (minutes === 10 && !tracker.todayCheckin?.bad_day) {
+                  if (minutes === 10 && isLateNightStreakWindow() && !tracker.todayCheckin?.bad_day) {
                     tracker.upsertTodayCheckin({ bad_day: true });
                   }
                 }}
@@ -425,7 +437,6 @@ export default function App() {
                   <div className="w-full flex">
                     <StreakCard
                       stats={tracker.streakStats}
-                      badDayActive={Boolean(tracker.todayCheckin?.bad_day)}
                       soundMuted={soundMuted}
                       onToggleSound={() => {
                         const next = !soundMuted;
@@ -437,6 +448,9 @@ export default function App() {
                         saveFreezeThresholdHours(hrs);
                       }}
                       onToggleDone={handleToggleTodayDone}
+                      onStartLateNightRescue={() =>
+                        setFocusTrigger({ key: Date.now(), minutes: 10, taskId: null })
+                      }
                       onUseWeeklyShield={async () => {
                         const ok = await userSettings.activateWeeklyShield(tracker.yesterdayStr);
                         if (ok) setCelebrationVariant('freeze');

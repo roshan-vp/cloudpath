@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { addDaysStr, computeStudyTotals, formatLocalDate, getWeekStartStr } from '../lib/dates';
-import { calculateStreakStats, type WeeklyFreezeThresholdHours } from '../lib/streaks';
+import {
+  calculateStreakStats,
+  isLateNightStreakWindow,
+  type WeeklyFreezeThresholdHours,
+} from '../lib/streaks';
 import type {
   Checkin,
   DailyChecklistItem,
@@ -48,6 +52,12 @@ export function useTracker(
   const [milestones, setMilestones] = useState<Milestone[]>([]);
   const [deadlines, setDeadlines] = useState<Deadline[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [clockTick, setClockTick] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setClockTick(Date.now()), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const todayStr = formatLocalDate();
   const yesterdayStr = addDaysStr(todayStr, -1);
@@ -134,8 +144,18 @@ export function useTracker(
       dailyTargetMinutes: 120,
       weeklyAvgHoursRequired,
       badDayDates,
+      lateNightTodayMinutes: Math.round(studyTotals.lateNightTodaySeconds / 60),
+      isLateNightWindow: isLateNightStreakWindow(new Date(clockTick)),
     });
-  }, [checkins, todayStr, shieldDates, studyTotals.byDayMinutes, weeklyAvgHoursRequired]);
+  }, [
+    checkins,
+    todayStr,
+    shieldDates,
+    studyTotals.byDayMinutes,
+    studyTotals.lateNightTodaySeconds,
+    weeklyAvgHoursRequired,
+    clockTick,
+  ]);
 
   const upsertTodayCheckin = useCallback(
     async (patch: Partial<Pick<Checkin, 'done' | 'bad_day' | 'learned' | 'tomorrow_action'>>) => {
@@ -191,33 +211,64 @@ export function useTracker(
 
   const toggleTodayDone = useCallback(async (): Promise<boolean> => {
     const nextDone = !todayCheckin?.done;
-    const reqMins = todayCheckin?.bad_day ? 10 : 120;
-    if (nextDone && streakStats.todayFocusMinutes < reqMins) {
-      const rem = reqMins - streakStats.todayFocusMinutes;
-      showToast({
-        message: `Need ${rem}m more timer work today for your ${todayCheckin?.bad_day ? '10m' : '2h'} streak.`,
-        variant: 'info',
-      });
+    const lateNightAllowed = isLateNightStreakWindow();
+    const qualifiedFull = streakStats.todayFocusMinutes >= 120;
+    const qualifiedLateNight = lateNightAllowed && streakStats.lateNightTodayMinutes >= 10;
+
+    if (nextDone && !qualifiedFull && !qualifiedLateNight) {
+      if (!lateNightAllowed) {
+        const rem = Math.max(1, 120 - streakStats.todayFocusMinutes);
+        showToast({
+          message: `Need ${rem}m more timer work today for your 2h streak. (10m rescue unlocks after 11:00 PM.)`,
+          variant: 'info',
+        });
+      } else {
+        const remLate = Math.max(1, 10 - streakStats.lateNightTodayMinutes);
+        showToast({
+          message: `Need ${remLate}m timer work after 11:00 PM (or reach 2h total) to save today's streak.`,
+          variant: 'info',
+        });
+      }
       return false;
     }
-    await upsertTodayCheckin({ done: nextDone });
+
+    await upsertTodayCheckin({
+      done: nextDone,
+      bad_day:
+        nextDone && !qualifiedFull && qualifiedLateNight
+          ? true
+          : todayCheckin?.bad_day ?? false,
+    });
     return nextDone;
-  }, [todayCheckin, streakStats.todayFocusMinutes, upsertTodayCheckin, showToast]);
+  }, [
+    todayCheckin,
+    streakStats.todayFocusMinutes,
+    streakStats.lateNightTodayMinutes,
+    upsertTodayCheckin,
+    showToast,
+  ]);
 
   const toggleBadDayMode = useCallback(() => {
     const nextBadDay = !todayCheckin?.bad_day;
-    const qualifiedBadDay = nextBadDay && streakStats.todayFocusMinutes >= 10;
+    if (nextBadDay && !isLateNightStreakWindow()) {
+      showToast({
+        message: '10-minute streak rescue is only permissible after 11:00 PM.',
+        variant: 'info',
+      });
+      return;
+    }
+    const qualifiedLateNight = nextBadDay && streakStats.lateNightTodayMinutes >= 10;
     upsertTodayCheckin({
       bad_day: nextBadDay,
-      done: qualifiedBadDay ? true : todayCheckin?.done ?? false,
+      done: qualifiedLateNight ? true : todayCheckin?.done ?? false,
     });
     showToast({
       message: nextBadDay
-        ? 'Bad-day 10-min mode active: log 10 minutes on the timer to protect today.'
+        ? 'After-11 PM 10-min rescue active: log 10m on the timer now to save today.'
         : 'Exited 10-min mode.',
       variant: 'info',
     });
-  }, [todayCheckin, streakStats.todayFocusMinutes, upsertTodayCheckin, showToast]);
+  }, [todayCheckin, streakStats.lateNightTodayMinutes, upsertTodayCheckin, showToast]);
 
   const toggleChecklistItem = useCallback(
     async (itemIndex: number): Promise<{ itemIndex: number; nextDone: boolean } | null> => {

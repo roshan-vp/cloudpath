@@ -1,7 +1,13 @@
 import { addDaysStr, getWeekStartStr } from './dates';
 
 export const DAILY_STREAK_TARGET_MINUTES = 120;
+export const LATE_NIGHT_FALLBACK_HOUR = 23; // 11:00 PM
+export const LATE_NIGHT_TARGET_MINUTES = 10;
 export type WeeklyFreezeThresholdHours = 1 | 1.5;
+
+export function isLateNightStreakWindow(d: Date = new Date()): boolean {
+  return d.getHours() >= LATE_NIGHT_FALLBACK_HOUR;
+}
 
 export interface StreakDayDot {
   date: string;
@@ -17,6 +23,8 @@ export interface StreakFocusOptions {
   dailyTargetMinutes?: number;
   weeklyAvgHoursRequired?: WeeklyFreezeThresholdHours;
   badDayDates?: Iterable<string>;
+  lateNightTodayMinutes?: number;
+  isLateNightWindow?: boolean;
 }
 
 export interface StreakStats {
@@ -28,6 +36,9 @@ export interface StreakStats {
   canUseShield: boolean;
   shieldUsedThisWeek: boolean;
   todayFocusMinutes: number;
+  lateNightTodayMinutes: number;
+  lateNightWindowOpen: boolean;
+  savedByLateNightFallback: boolean;
   dailyTargetMinutes: number;
   weeklyAvgHours: number;
   weeklyAvgHoursRequired: WeeklyFreezeThresholdHours;
@@ -69,15 +80,28 @@ export function calculateStreakStats(
     options.weeklyAvgHoursRequired ?? 1.5;
   const byDayMinutes = options.byDayMinutes;
   const badDaySet = new Set(Array.from(options.badDayDates ?? []).filter(Boolean));
+  const lateNightWindowOpen = options.isLateNightWindow ?? isLateNightStreakWindow();
+  const lateNightTodayMinutes = Math.max(0, Math.round(options.lateNightTodayMinutes ?? 0));
 
   const doneSet = new Set(Array.from(doneDatesInput).filter(Boolean));
   if (byDayMinutes) {
     for (const [dateStr, mins] of Object.entries(byDayMinutes)) {
-      const target = badDaySet.has(dateStr) ? 10 : dailyTargetMinutes;
-      if (mins >= target) {
-        doneSet.add(dateStr);
+      if (dateStr === todayStr) {
+        if (
+          mins >= dailyTargetMinutes ||
+          (lateNightWindowOpen && lateNightTodayMinutes >= LATE_NIGHT_TARGET_MINUTES)
+        ) {
+          doneSet.add(dateStr);
+        }
+      } else {
+        const target = badDaySet.has(dateStr) ? LATE_NIGHT_TARGET_MINUTES : dailyTargetMinutes;
+        if (mins >= target) {
+          doneSet.add(dateStr);
+        }
       }
     }
+  } else if (lateNightWindowOpen && lateNightTodayMinutes >= LATE_NIGHT_TARGET_MINUTES) {
+    doneSet.add(todayStr);
   }
 
   const shieldSet = new Set(Array.from(shieldDatesInput).filter(Boolean));
@@ -85,6 +109,11 @@ export function calculateStreakStats(
 
   const todayFocusMinutes = Math.round(byDayMinutes?.[todayStr] ?? 0);
   const checkedToday = doneSet.has(todayStr);
+  const savedByLateNightFallback =
+    checkedToday &&
+    todayFocusMinutes < dailyTargetMinutes &&
+    lateNightWindowOpen &&
+    lateNightTodayMinutes >= LATE_NIGHT_TARGET_MINUTES;
   const yesterdayStr = addDaysStr(todayStr, -1);
   const missedYesterday =
     !doneSet.has(yesterdayStr) && !shieldSet.has(yesterdayStr) && doneSet.size > 0;
@@ -160,6 +189,9 @@ export function calculateStreakStats(
     canUseShield,
     shieldUsedThisWeek,
     todayFocusMinutes,
+    lateNightTodayMinutes,
+    lateNightWindowOpen,
+    savedByLateNightFallback,
     dailyTargetMinutes,
     weeklyAvgHours,
     weeklyAvgHoursRequired,

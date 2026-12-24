@@ -37,6 +37,9 @@ describe('bot context and dynamic prompts', () => {
         canUseShield: false,
         shieldUsedThisWeek: false,
         todayFocusMinutes: 25,
+        lateNightTodayMinutes: 0,
+        lateNightWindowOpen: false,
+        savedByLateNightFallback: false,
         dailyTargetMinutes: 120,
         weeklyAvgHours: 2.5,
         weeklyAvgHoursRequired: 1.5 as const,
@@ -45,6 +48,7 @@ describe('bot context and dynamic prompts', () => {
       },
       studyTotals: {
         todaySeconds: 1500,
+        lateNightTodaySeconds: 0,
         weekSeconds: 3600,
         monthSeconds: 7200,
         allTimeSeconds: 10800,
