@@ -3,8 +3,11 @@ import {
   canMinimizeFullscreen,
   canPauseTimer,
   canStopOrResetTimer,
+  consumeEmergencyExit,
+  DAILY_EMERGENCY_LIMIT,
   extendBreakByOneMinute,
   getDefaultPersistedTimerState,
+  getEmergenciesRemaining,
   getNextBreakPhase,
   getPresetDurations,
   getWheelSweepMetrics,
@@ -125,5 +128,32 @@ describe('focusTimerState', () => {
     );
     expect(swQuarter.pct).toBe(25);
     expect(swQuarter.angleDeg).toBe(90);
+  });
+
+  it('allows up to 2 emergency exits per day in Hard Mode and resets daily', () => {
+    const base = getDefaultPersistedTimerState();
+    const locked = {
+      ...base,
+      lockMode: 'hard' as const,
+      timerRunning: true,
+      endAtMs: Date.now() + 600_000,
+      activeCycleId: 'c-emergency',
+    };
+
+    expect(getEmergenciesRemaining(locked)).toBe(DAILY_EMERGENCY_LIMIT);
+
+    const first = consumeEmergencyExit(locked, Date.now());
+    expect(first.ok).toBe(true);
+    expect(first.nextState.timerRunning).toBe(false);
+    expect(first.nextState.activeCycleId).toBeNull();
+    expect(getEmergenciesRemaining(first.nextState)).toBe(1);
+
+    const second = consumeEmergencyExit({ ...first.nextState, timerRunning: true, endAtMs: Date.now() + 600_000 }, Date.now());
+    expect(second.ok).toBe(true);
+    expect(getEmergenciesRemaining(second.nextState)).toBe(0);
+
+    const third = consumeEmergencyExit({ ...second.nextState, timerRunning: true, endAtMs: Date.now() + 600_000 }, Date.now());
+    expect(third.ok).toBe(false);
+    expect(third.nextState.timerRunning).toBe(true);
   });
 });

@@ -18,6 +18,13 @@ export interface SessionCycleCounts {
   longBreak: number;
 }
 
+export const DAILY_EMERGENCY_LIMIT = 2;
+
+export interface EmergencyUsage {
+  date: string;
+  used: number;
+}
+
 export interface PersistedTimerState {
   activeTab: 'timer' | 'stopwatch';
   preset: TimerPreset;
@@ -29,6 +36,7 @@ export interface PersistedTimerState {
   autoStartFocus: boolean;
   soundEnabled: boolean;
   sessionCounts: SessionCycleCounts;
+  emergencyUsage: EmergencyUsage;
   timerRunning: boolean;
   fullscreenMinimized: boolean;
   endAtMs: number;
@@ -126,6 +134,32 @@ export function normalizeSessionCounts(
   };
 }
 
+export function getDefaultEmergencyUsage(dateStr = formatLocalDate(new Date())): EmergencyUsage {
+  return { date: dateStr, used: 0 };
+}
+
+export function normalizeEmergencyUsage(
+  usage: Partial<EmergencyUsage> | undefined,
+  todayStr = formatLocalDate(new Date()),
+): EmergencyUsage {
+  if (!usage || usage.date !== todayStr) {
+    return getDefaultEmergencyUsage(todayStr);
+  }
+  const used =
+    typeof usage.used === 'number' && Number.isFinite(usage.used)
+      ? Math.min(DAILY_EMERGENCY_LIMIT, Math.max(0, Math.floor(usage.used)))
+      : 0;
+  return { date: todayStr, used };
+}
+
+export function getEmergenciesRemaining(
+  state: Pick<PersistedTimerState, 'emergencyUsage'>,
+  todayStr = formatLocalDate(new Date()),
+): number {
+  const norm = normalizeEmergencyUsage(state.emergencyUsage, todayStr);
+  return Math.max(0, DAILY_EMERGENCY_LIMIT - norm.used);
+}
+
 export function getDefaultPersistedTimerState(): PersistedTimerState {
   return {
     activeTab: 'timer',
@@ -138,6 +172,7 @@ export function getDefaultPersistedTimerState(): PersistedTimerState {
     autoStartFocus: false,
     soundEnabled: true,
     sessionCounts: getDefaultSessionCounts(),
+    emergencyUsage: getDefaultEmergencyUsage(),
     timerRunning: false,
     fullscreenMinimized: false,
     endAtMs: 0,
@@ -202,6 +237,7 @@ export function sanitizePersistedTimerState(rawInput: unknown): PersistedTimerSt
     autoStartFocus: typeof parsed.autoStartFocus === 'boolean' ? parsed.autoStartFocus : false,
     soundEnabled: typeof parsed.soundEnabled === 'boolean' ? parsed.soundEnabled : true,
     sessionCounts: normalizeSessionCounts(parsed.sessionCounts),
+    emergencyUsage: normalizeEmergencyUsage(parsed.emergencyUsage),
     timerRunning,
     fullscreenMinimized: hardLocked ? false : Boolean(parsed.fullscreenMinimized),
     endAtMs: typeof parsed.endAtMs === 'number' ? parsed.endAtMs : 0,
@@ -393,6 +429,35 @@ export function extendBreakByOneMinute(
     nextState: { ...state, pausedSecondsLeft: rem },
     secondsLeft: rem,
   };
+}
+
+export function consumeEmergencyExit(
+  state: PersistedTimerState,
+  nowMs = Date.now(),
+): { ok: boolean; nextState: PersistedTimerState; secondsLeft: number } {
+  const todayStr = formatLocalDate(new Date(nowMs));
+  const norm = normalizeEmergencyUsage(state.emergencyUsage, todayStr);
+  if (norm.used >= DAILY_EMERGENCY_LIMIT) {
+    const currentSecs = state.timerRunning
+      ? Math.max(0, (state.endAtMs - nowMs) / 1000)
+      : state.pausedSecondsLeft;
+    return { ok: false, nextState: { ...state, emergencyUsage: norm }, secondsLeft: currentSecs };
+  }
+
+  const workSeconds = getPhaseDurationSeconds(state.preset, 'work', state.customDurations);
+  const nextState: PersistedTimerState = {
+    ...state,
+    phase: 'work',
+    timerRunning: false,
+    fullscreenMinimized: false,
+    endAtMs: 0,
+    pausedSecondsLeft: workSeconds,
+    pausesCount: 0,
+    distractionsCount: 0,
+    activeCycleId: null,
+    emergencyUsage: { date: todayStr, used: norm.used + 1 },
+  };
+  return { ok: true, nextState, secondsLeft: workSeconds };
 }
 
 /**

@@ -4,6 +4,7 @@ import { useFocusEngine } from '../hooks/useFocusEngine';
 import { getDefaultPersistedTimerState } from '../lib/focusTimerState';
 import { FocusFullscreenOverlay } from './FocusFullscreenOverlay';
 import { FocusMiniPlayer } from './FocusMiniPlayer';
+import { FocusStartConfirmModal } from './FocusStartConfirmModal';
 import { FocusTimerCard } from './FocusTimerCard';
 
 describe('FocusFullscreenOverlay & Engine', () => {
@@ -39,7 +40,7 @@ describe('FocusFullscreenOverlay & Engine', () => {
     expect(screen.getByText(/You don't have to be great to start/)).toBeInTheDocument();
   });
 
-  it('runs useFocusEngine cleanly across Start, Fullscreen, and Mini Player without re-render loops even with inline callbacks', () => {
+  it('prompts confirmation before starting and tracks 2/day emergency exits cleanly', () => {
     const { result, rerender: rerenderHook } = renderHook(
       ({ tick }: { tick: number }) =>
         useFocusEngine({
@@ -66,9 +67,15 @@ describe('FocusFullscreenOverlay & Engine', () => {
       byTaskSeconds: {},
     };
 
-    const { rerender } = render(
+    const renderAll = () => (
       <>
         <FocusTimerCard tasks={[]} studyTotals={studyTotals} engine={result.current} />
+        <FocusStartConfirmModal
+          pending={result.current.pendingStart}
+          emergenciesRemaining={result.current.emergenciesRemaining}
+          onConfirm={result.current.confirmPendingStart}
+          onCancel={result.current.cancelPendingStart}
+        />
         <FocusFullscreenOverlay
           open={result.current.showFullscreen}
           timerState={result.current.timerState}
@@ -81,8 +88,10 @@ describe('FocusFullscreenOverlay & Engine', () => {
           linkedTask={result.current.linkedTask}
           activeQuote={result.current.activeQuote}
           pipOpen={result.current.pipOpen}
+          emergenciesRemaining={result.current.emergenciesRemaining}
           onPauseResume={result.current.toggleTimer}
           onStop={result.current.stopTimer}
+          onEmergencyExit={() => void result.current.triggerEmergencyExit()}
           onSkipBreak={result.current.skipBreak}
           onSelectPhase={result.current.setPhase}
           onChangeLongBreakInterval={result.current.setLongBreakInterval}
@@ -103,35 +112,23 @@ describe('FocusFullscreenOverlay & Engine', () => {
           onExpand={result.current.expandFullscreen}
           onTogglePip={() => void result.current.togglePip()}
         />
-      </>,
+      </>
     );
 
+    const { rerender } = render(renderAll());
+
+    // Clicking Start opens confirmation dialog without starting yet
     fireEvent.click(screen.getByRole('button', { name: 'Start' }));
-    rerender(
-      <FocusFullscreenOverlay
-        open={result.current.showFullscreen}
-        timerState={result.current.timerState}
-        timeText={result.current.timeText}
-        secondsLeft={result.current.secondsLeft}
-        elapsedMs={result.current.elapsedMs}
-        stopwatchText={result.current.stopwatchText}
-        todayFocusSeconds={0}
-        savingSw={result.current.savingSw}
-        linkedTask={result.current.linkedTask}
-        activeQuote={result.current.activeQuote}
-        pipOpen={result.current.pipOpen}
-        onPauseResume={result.current.toggleTimer}
-        onStop={result.current.stopTimer}
-        onSkipBreak={result.current.skipBreak}
-        onSelectPhase={result.current.setPhase}
-        onChangeLongBreakInterval={result.current.setLongBreakInterval}
-        onMinimize={result.current.minimizeFullscreen}
-        onCycleQuote={result.current.cycleQuote}
-        onTogglePip={() => void result.current.togglePip()}
-      />,
-    );
+    rerender(renderAll());
+    expect(result.current.timerState.timerRunning).toBe(false);
+    expect(screen.getByRole('dialog', { name: 'Confirm focus session start' })).toBeInTheDocument();
+    expect(screen.getByText('2 / 2 left today')).toBeInTheDocument();
+
+    // Confirming starts the timer and opens full-screen wheel
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm & Start' }));
+    rerender(renderAll());
     expect(result.current.showFullscreen).toBe(true);
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Full-screen focus timer' })).toBeInTheDocument();
     rerenderHook({ tick: 1 });
     rerenderHook({ tick: 2 });
     expect(result.current.showFullscreen).toBe(true);

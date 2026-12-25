@@ -6,7 +6,9 @@ import {
   canPauseTimer,
   canStopOrResetTimer,
   clampCustomDurations,
+  consumeEmergencyExit,
   extendBreakByOneMinute,
+  getEmergenciesRemaining,
   getPhaseDurationSeconds,
   getPresetDurations,
   getWheelSweepMetrics,
@@ -40,6 +42,18 @@ export interface ExternalFocusTrigger {
 }
 
 export type TimerSyncStatus = 'local' | 'live' | 'setup_needed';
+
+export interface PendingStartRequest {
+  mode: 'timer' | 'stopwatch';
+  minutes: number;
+  seconds: number;
+  phase: TimerPhase;
+  taskId: string | null;
+  taskTitle: string;
+  lockMode: TimerLockMode;
+  overridePreset?: TimerPreset;
+  overrideCustom?: CustomTimerDurations;
+}
 
 interface UseFocusEngineOptions {
   userId?: string;
@@ -176,6 +190,7 @@ export function useFocusEngine({
   const [savingSw, setSavingSw] = useState(false);
   const [quoteIndex, setQuoteIndex] = useState<number>(() => Math.floor(Date.now() / 60_000));
   const [pipOpen, setPipOpen] = useState(false);
+  const [pendingStart, setPendingStart] = useState<PendingStartRequest | null>(null);
   const [syncStatus, setSyncStatus] = useState<TimerSyncStatus>(() =>
     userId && isSupabaseConfigured ? 'live' : 'local',
   );
@@ -360,7 +375,7 @@ export function useFocusEngine({
     }
   }, [handleWorkCompleted]);
 
-  // Handle "Do this now" external Start triggers
+  // Handle "Do this now" / "Streak 10m" external Start triggers -> stage confirmation modal
   useEffect(() => {
     if (!externalTrigger) return;
     const cur = timerStateRef.current;
@@ -382,32 +397,22 @@ export function useFocusEngine({
         ? { ...cur.customDurations, workMinutes: 10, shortBreakMinutes: 2 }
         : cur.customDurations;
     const nextSecs = externalTrigger.minutes * 60;
-    const nextTaskId = externalTrigger.taskId ?? cur.linkedTaskId;
+    const nextTaskId = externalTrigger.taskId ?? (cur.linkedTaskId || null);
     const matchedTask = tasksRef.current.find((row) => row.id === nextTaskId);
-    const nextBucket = matchedTask
-      ? inferEffortBucketFromCategory(matchedTask.category)
-      : cur.effortBucket;
 
-    requestNotificationPermissionLazily();
-    const nextState: PersistedTimerState = {
-      ...cur,
-      activeTab: 'timer',
-      preset: nextPreset,
-      customDurations: nextCustom,
+    setPendingStart({
+      mode: 'timer',
+      minutes: externalTrigger.minutes,
+      seconds: nextSecs,
       phase: 'work',
-      timerRunning: true,
-      fullscreenMinimized: false,
-      endAtMs: Date.now() + nextSecs * 1000,
-      pausedSecondsLeft: nextSecs,
-      pausesCount: 0,
-      distractionsCount: 0,
-      linkedTaskId: nextTaskId,
-      effortBucket: nextBucket,
-      activeCycleId: newCycleId(),
-    };
-    commitState(nextState, nextSecs);
+      taskId: nextTaskId,
+      taskTitle: matchedTask?.title || 'Deep Work Session',
+      lockMode: cur.lockMode,
+      overridePreset: nextPreset,
+      overrideCustom: nextCustom,
+    });
     onFocusCardScrollRef.current?.();
-  }, [externalTrigger, commitState]);
+  }, [externalTrigger]);
 
   // Countdown tick + visibility resume sync
   useEffect(() => {
@@ -564,6 +569,107 @@ export function useFocusEngine({
     const cur = timerStateRef.current;
     if (cur.phase !== 'work') return;
     commitState({ ...cur, distractionsCount: cur.distractionsCount + 1 });
+  }, [commitState]);
+
+  const requestStartTimer = useCallback(() => {
+    const cur = timerStateRef.current;
+    if (cur.timerRunning) {
+      toggleTimer();
+      return;
+    }
+    const defaultSecs = getPhaseDurationSeconds(cur.preset, cur.phase, cur.customDurations);
+    const secs = Math.max(1, cur.pausedSecondsLeft > 0 ? cur.pausedSecondsLeft : defaultSecs);
+    const matchedTask = tasksRef.current.find((t) => t.id === cur.linkedTaskId);
+    setPendingStart({
+      mode: 'timer',
+      minutes: Math.max(1, Math.round(secs / 60)),
+      seconds: secs,
+      phase: cur.phase,
+      taskId: cur.linkedTaskId || null,
+      taskTitle: matchedTask?.title || 'Deep Work Session',
+      lockMode: cur.lockMode,
+    });
+  }, [toggleTimer]);
+
+  const requestStartStopwatch = useCallback(() => {
+    const cur = timerStateRef.current;
+    if (cur.swRunning) {
+      const current = cur.swBaseMs + Math.max(0, Date.now() - cur.swStartAtMs);
+      setElapsedMs(current);
+      commitState({ ...cur, swRunning: false, swBaseMs: current, swStartAtMs: 0 });
+      return;
+    }
+    const matchedTask = tasksRef.current.find((t) => t.id === cur.linkedTaskId);
+    setPendingStart({
+      mode: 'stopwatch',
+      minutes: 0,
+      seconds: Math.floor(cur.swBaseMs / 1000),
+      phase: 'work',
+      taskId: cur.linkedTaskId || null,
+      taskTitle: matchedTask?.title || 'Deep Work Session',
+      lockMode: cur.lockMode,
+    });
+  }, [commitState]);
+
+  const confirmPendingStart = useCallback(
+    (overrideLockMode?: TimerLockMode) => {
+      const req = pendingStart;
+      if (!req) return;
+      setPendingStart(null);
+      const cur = timerStateRef.current;
+      requestNotificationPermissionLazily();
+
+      if (req.mode === 'stopwatch') {
+        commitState({
+          ...cur,
+          activeTab: 'stopwatch',
+          swRunning: true,
+          swStartAtMs: Date.now(),
+          fullscreenMinimized: false,
+        });
+        return;
+      }
+
+      const nextTaskId = req.taskId ?? cur.linkedTaskId;
+      const matchedTask = tasksRef.current.find((row) => row.id === nextTaskId);
+      const nextBucket = matchedTask
+        ? inferEffortBucketFromCategory(matchedTask.category)
+        : cur.effortBucket;
+
+      const secs = Math.max(1, req.seconds);
+      const nextState: PersistedTimerState = {
+        ...cur,
+        activeTab: 'timer',
+        preset: req.overridePreset ?? cur.preset,
+        customDurations: req.overrideCustom ?? cur.customDurations,
+        phase: req.phase,
+        lockMode: overrideLockMode ?? req.lockMode,
+        timerRunning: true,
+        fullscreenMinimized: false,
+        endAtMs: Date.now() + secs * 1000,
+        pausedSecondsLeft: secs,
+        pausesCount: req.overridePreset ? 0 : cur.pausesCount,
+        distractionsCount: req.overridePreset ? 0 : cur.distractionsCount,
+        linkedTaskId: nextTaskId || '',
+        effortBucket: nextBucket,
+        activeCycleId:
+          req.phase === 'work' ? cur.activeCycleId ?? newCycleId() : null,
+      };
+      commitState(nextState, secs);
+    },
+    [pendingStart, commitState],
+  );
+
+  const cancelPendingStart = useCallback(() => {
+    setPendingStart(null);
+  }, []);
+
+  const triggerEmergencyExit = useCallback((): boolean => {
+    const cur = timerStateRef.current;
+    const res = consumeEmergencyExit(cur, Date.now());
+    if (!res.ok) return false;
+    commitState(res.nextState, res.secondsLeft);
+    return true;
   }, [commitState]);
 
   const setActiveTab = useCallback(
@@ -774,6 +880,7 @@ export function useFocusEngine({
 
   const isStopwatch = timerState.activeTab === 'stopwatch';
   const runningAny = isStopwatch ? timerState.swRunning : timerState.timerRunning;
+  const emergenciesRemaining = getEmergenciesRemaining(timerState);
   const hardLocked = isHardFocusLocked(timerState);
   const canPause = canPauseTimer(timerState);
   const canStopOrReset = canStopOrResetTimer(timerState);
@@ -903,6 +1010,8 @@ export function useFocusEngine({
     savingSw,
     activeQuote,
     pipOpen,
+    pendingStart,
+    emergenciesRemaining,
     syncStatus,
     hardLocked,
     canPause,
@@ -920,6 +1029,11 @@ export function useFocusEngine({
     setSoundEnabled,
     setLinkedTaskId,
     setEffortBucket,
+    requestStartTimer,
+    requestStartStopwatch,
+    confirmPendingStart,
+    cancelPendingStart,
+    triggerEmergencyExit,
     toggleTimer,
     stopTimer,
     skipBreak,

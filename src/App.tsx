@@ -4,6 +4,7 @@ import { DailyBriefingCard } from './components/DailyBriefingCard';
 import { DoThisNowCard } from './components/DoThisNowCard';
 import { FocusFullscreenOverlay } from './components/FocusFullscreenOverlay';
 import { FocusMiniPlayer } from './components/FocusMiniPlayer';
+import { FocusStartConfirmModal } from './components/FocusStartConfirmModal';
 import { FocusTimerCard, type ExternalFocusTrigger } from './components/FocusTimerCard';
 import { HeroHeader, type AppTab } from './components/HeroHeader';
 import { LearningLabSection } from './components/LearningLabSection';
@@ -722,9 +723,24 @@ export default function App() {
         linkedTask={focusEngine.linkedTask}
         activeQuote={focusEngine.activeQuote}
         pipOpen={focusEngine.pipOpen}
+        emergenciesRemaining={focusEngine.emergenciesRemaining}
         syncStatus={focusEngine.syncStatus}
         onPauseResume={focusEngine.toggleTimer}
         onStop={focusEngine.stopTimer}
+        onEmergencyExit={() => {
+          const ok = focusEngine.triggerEmergencyExit();
+          if (ok) {
+            showToast({
+              message: 'Emergency exit logged. Take care — remaining today updated.',
+              variant: 'info',
+            });
+          } else {
+            showToast({
+              message: 'No daily emergency exits remaining today (0/2).',
+              variant: 'error',
+            });
+          }
+        }}
         onSkipBreak={focusEngine.skipBreak}
         onAddOneMinuteBreak={focusEngine.addOneMinuteBreak}
         onSelectPhase={focusEngine.setPhase}
@@ -741,6 +757,13 @@ export default function App() {
         onToggleSubtask={handleToggleSubtask}
         onCompleteLinkedTask={handleToggleTaskComplete}
         onParkThought={handleParkFocusThought}
+      />
+
+      <FocusStartConfirmModal
+        pending={focusEngine.pendingStart}
+        emergenciesRemaining={focusEngine.emergenciesRemaining}
+        onConfirm={focusEngine.confirmPendingStart}
+        onCancel={focusEngine.cancelPendingStart}
       />
 
       <FocusMiniPlayer

@@ -17,6 +17,7 @@ import {
   Radio,
   RotateCcw,
   Save,
+  ShieldAlert,
   SkipForward,
   Sparkles,
   Square,
@@ -30,6 +31,7 @@ import {
   canMinimizeFullscreen,
   canPauseTimer,
   canStopOrResetTimer,
+  DAILY_EMERGENCY_LIMIT,
   getWheelSweepMetrics,
   isBreakPhase,
   isHardFocusLocked,
@@ -53,9 +55,11 @@ interface FocusFullscreenOverlayProps {
   linkedTask: Task | null;
   activeQuote: FocusQuote;
   pipOpen: boolean;
+  emergenciesRemaining?: number;
   syncStatus?: TimerSyncStatus;
   onPauseResume: () => void;
   onStop: () => void;
+  onEmergencyExit?: () => void;
   onSkipBreak: () => void;
   onAddOneMinuteBreak?: () => void;
   onSelectPhase: (phase: TimerPhase) => void;
@@ -108,9 +112,11 @@ export function FocusFullscreenOverlay({
   linkedTask,
   activeQuote,
   pipOpen,
+  emergenciesRemaining = DAILY_EMERGENCY_LIMIT,
   syncStatus = 'local',
   onPauseResume,
   onStop,
+  onEmergencyExit,
   onSkipBreak,
   onAddOneMinuteBreak,
   onSelectPhase,
@@ -804,10 +810,30 @@ export function FocusFullscreenOverlay({
                   )}
                 </button>
               ) : (
-                <div className="px-7 py-3.5 rounded-full border border-[#d6ff4d]/40 bg-[#d6ff4d]/15 text-[#d6ff4d] mono-label text-xs font-bold tracking-[0.12em] uppercase inline-flex items-center gap-2">
-                  <Lock className="w-4 h-4" aria-hidden="true" />
-                  FOCUS LOCKED
-                </div>
+                <>
+                  <div className="px-7 py-3.5 rounded-full border border-[#d6ff4d]/40 bg-[#d6ff4d]/15 text-[#d6ff4d] mono-label text-xs font-bold tracking-[0.12em] uppercase inline-flex items-center gap-2">
+                    <Lock className="w-4 h-4" aria-hidden="true" />
+                    FOCUS LOCKED
+                  </div>
+                  {emergenciesRemaining > 0 && onEmergencyExit ? (
+                    <HoldToConfirmButton
+                      onConfirm={onEmergencyExit}
+                      holdMs={1200}
+                      holdLabel="Hold for Emergency…"
+                      ariaLabel={`Emergency exit (${emergenciesRemaining} of ${DAILY_EMERGENCY_LIMIT} left today)`}
+                      title="Hold to use 1 of 2 daily emergency exits (abandoned session won't count)"
+                      fillClassName="bg-amber-400/35"
+                      className="px-4 py-3 rounded-full border border-amber-300/40 bg-amber-400/10 text-amber-200 mono-label text-xs font-medium inline-flex items-center gap-1.5 hover:bg-amber-400/20 transition"
+                    >
+                      <ShieldAlert className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      Emergency ({emergenciesRemaining}/{DAILY_EMERGENCY_LIMIT})
+                    </HoldToConfirmButton>
+                  ) : (
+                    <span className="px-3.5 py-2.5 rounded-full border border-white/15 bg-white/[0.04] text-white/50 mono-label text-[11px]">
+                      Emergency 0/{DAILY_EMERGENCY_LIMIT} left today
+                    </span>
+                  )}
+                </>
               )}
 
               {/* Right Mini Player / PiP Button */}

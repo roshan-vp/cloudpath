@@ -16,7 +16,12 @@ import {
 import { formatStudyDuration } from '../lib/dates';
 import type { StudyTotals } from '../lib/dates';
 import { EFFORT_BUCKET_META } from '../lib/executionPlan';
-import { isBreakPhase, type TimerPhase, type TimerPreset } from '../lib/focusTimerState';
+import {
+  DAILY_EMERGENCY_LIMIT,
+  isBreakPhase,
+  type TimerPhase,
+  type TimerPreset,
+} from '../lib/focusTimerState';
 import { getPhaseLabel, type useFocusEngine } from '../hooks/useFocusEngine';
 import { supportsAnyPip } from '../lib/pipMiniPlayer';
 import type { Task } from '../types';
@@ -41,6 +46,7 @@ export function FocusTimerCard({ tasks, studyTotals, engine }: FocusTimerCardPro
     stopwatchText,
     savingSw,
     pipOpen,
+    emergenciesRemaining,
     syncStatus,
     hardLocked,
     canPause,
@@ -56,13 +62,13 @@ export function FocusTimerCard({ tasks, studyTotals, engine }: FocusTimerCardPro
     setSoundEnabled,
     setLinkedTaskId,
     setEffortBucket,
-    toggleTimer,
+    requestStartTimer,
+    requestStartStopwatch,
     stopTimer,
     skipBreak,
     addOneMinuteBreak,
     expandFullscreen,
     togglePip,
-    swStartPause,
     swLap,
     swReset,
     logStopwatch,
@@ -445,7 +451,8 @@ export function FocusTimerCard({ tasks, studyTotals, engine }: FocusTimerCardPro
             <div className="mt-3 rounded-2xl bg-[#0b0d12]/10 border border-[#0b0d12]/20 px-3 py-2.5 flex items-center gap-2 text-xs text-[#0b0d12]/85">
               <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span className="font-medium">
-                Hard Mode active · Full-screen locked until Focus ends.
+                Hard Mode active · Emergency exits left today: {emergenciesRemaining}/
+                {DAILY_EMERGENCY_LIMIT}.
               </span>
             </div>
           ) : (
@@ -453,7 +460,7 @@ export function FocusTimerCard({ tasks, studyTotals, engine }: FocusTimerCardPro
               {canPause && (
                 <button
                   type="button"
-                  onClick={toggleTimer}
+                  onClick={requestStartTimer}
                   className="flex-1 py-2.5 px-4 rounded-full bg-[#0b0d12] text-white mono-label font-medium hover:opacity-90 transition"
                 >
                   {timerState.timerRunning ? 'Pause' : 'Start'}
@@ -534,7 +541,7 @@ export function FocusTimerCard({ tasks, studyTotals, engine }: FocusTimerCardPro
             <div className="flex gap-2 mt-3">
               <button
                 type="button"
-                onClick={swStartPause}
+                onClick={requestStartStopwatch}
                 className="flex-1 py-2.5 px-3 rounded-full bg-[#d6ff4d] text-[#0b0d12] mono-label font-semibold hover:brightness-95 transition"
               >
                 {timerState.swRunning ? 'Pause' : 'Start'}
