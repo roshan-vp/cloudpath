@@ -250,9 +250,8 @@ export function DailyReflectionCard({
             <button
               type="button"
               onClick={() => selectDate(todayStr)}
-              className={`px-2.5 py-1 rounded-full mono-label text-[10px] transition-colors ${
-                isToday ? 'bg-[#d6ff4d] text-[#0b0d12] font-semibold' : 'text-[var(--ink)]'
-              }`}
+              className={`px-2.5 py-1 rounded-full mono-label text-[10px] transition-colors ${isToday ? 'bg-[#d6ff4d] text-[#0b0d12] font-semibold' : 'text-[var(--ink)]'
+                }`}
             >
               Today
             </button>
@@ -271,11 +270,10 @@ export function DailyReflectionCard({
           <button
             type="button"
             onClick={() => setShowHistory((v) => !v)}
-            className={`px-3 py-1.5 rounded-full border mono-label text-[10px] inline-flex items-center gap-1.5 transition-colors ${
-              showHistory
+            className={`px-3 py-1.5 rounded-full border mono-label text-[10px] inline-flex items-center gap-1.5 transition-colors ${showHistory
                 ? 'bg-[#0b0d12] text-[#d6ff4d] border-[#0b0d12]'
                 : 'border-[var(--line)] bg-[var(--bg)] text-[var(--ink)] hover:border-[var(--ink)]'
-            }`}
+              }`}
           >
             <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
             History ({recentLoggedDays.length})
@@ -307,8 +305,7 @@ export function DailyReflectionCard({
           containerClassName="inline-flex flex-wrap items-center gap-1 p-1 rounded-full bg-[var(--bg)] border border-[var(--line)]"
           pillClassName="bg-[#0b0d12] rounded-full shadow-sm"
           getTabClassName={(active) =>
-            `px-3.5 py-1.5 rounded-full mono-label text-[11px] transition-colors ${
-              active ? 'text-[#d6ff4d]' : 'text-[var(--mut)] hover:text-[var(--ink)]'
+            `px-3.5 py-1.5 rounded-full mono-label text-[11px] transition-colors ${active ? 'text-[#d6ff4d]' : 'text-[var(--mut)] hover:text-[var(--ink)]'
             }`
           }
         />
@@ -360,11 +357,10 @@ export function DailyReflectionCard({
                     key={entry.date}
                     type="button"
                     onClick={() => selectDate(entry.date)}
-                    className={`px-3 py-1.5 rounded-full border text-xs inline-flex items-center gap-2 transition-colors ${
-                      active
+                    className={`px-3 py-1.5 rounded-full border text-xs inline-flex items-center gap-2 transition-colors ${active
                         ? 'bg-[#0b0d12] text-[#d6ff4d] border-[#0b0d12]'
                         : 'bg-[var(--gray)] border-[var(--line)] text-[var(--ink)] hover:border-[var(--ink)]'
-                    }`}
+                      }`}
                   >
                     <span className="font-medium">
                       {formatReadableDate(entry.date, todayStr)}
@@ -393,7 +389,7 @@ export function DailyReflectionCard({
               <div className="flex items-center justify-between gap-2">
                 <span className="mono-label text-[11px] text-[#f59e0b] inline-flex items-center gap-1.5">
                   <Sun className="w-3.5 h-3.5" aria-hidden="true" />
-                  Morning Questions · After Waking Up ({morningCount}/3)
+                  Morning ({morningCount}/3)
                 </span>
               </div>
 
@@ -414,7 +410,7 @@ export function DailyReflectionCard({
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="mono-label text-[10px] text-[var(--mut)]">
-                        0{q.number} · {q.tag}
+                        0{q.number}
                       </span>
                       {draft[q.key].trim() && (
                         <CheckCircle2
@@ -426,7 +422,6 @@ export function DailyReflectionCard({
                     <span className="block text-sm font-medium text-[var(--ink)] leading-snug">
                       {q.number}. {q.prompt}
                     </span>
-                    <span className="block text-[11px] text-[var(--mut)]">{q.hint}</span>
                     <textarea
                       rows={2}
                       value={draft[q.key]}
@@ -437,7 +432,7 @@ export function DailyReflectionCard({
                           void persistDraft(true);
                         }
                       }}
-                      placeholder={q.placeholder}
+                      placeholder="Write here…"
                       className="w-full mt-1 px-3 py-2 rounded-xl border border-[var(--line)] bg-[var(--gray)] text-sm text-[var(--ink)] placeholder:text-[var(--mut)]/70 resize-y focus:outline-none focus:border-[#0a63e8]"
                     />
                   </label>
@@ -459,7 +454,7 @@ export function DailyReflectionCard({
               {mode === 'evening' && draft.morning_priority.trim().length > 0 && (
                 <div className="rounded-2xl bg-[var(--bg)] border border-dashed border-[var(--line)] px-3.5 py-2.5 text-xs">
                   <span className="mono-label text-[10px] text-[#f59e0b] block mb-0.5">
-                    This Morning’s Outcome &amp; Internal Obstacle
+                    Morning’s Outcome
                   </span>
                   <p className="text-[var(--ink)] leading-snug">{draft.morning_priority}</p>
                 </div>
@@ -473,7 +468,7 @@ export function DailyReflectionCard({
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="mono-label text-[10px] text-[var(--mut)]">
-                        0{q.number} · {q.tag}
+                        0{q.number}
                       </span>
                       {draft[q.key].trim() && (
                         <CheckCircle2
@@ -485,7 +480,6 @@ export function DailyReflectionCard({
                     <span className="block text-sm font-medium text-[var(--ink)] leading-snug">
                       {q.number}. {q.prompt}
                     </span>
-                    <span className="block text-[11px] text-[var(--mut)]">{q.hint}</span>
                     <textarea
                       rows={3}
                       value={draft[q.key]}
@@ -496,7 +490,7 @@ export function DailyReflectionCard({
                           void persistDraft(true);
                         }
                       }}
-                      placeholder={q.placeholder}
+                      placeholder="Write here…"
                       className="w-full mt-1 px-3 py-2 rounded-xl border border-[var(--line)] bg-[var(--gray)] text-sm text-[var(--ink)] placeholder:text-[var(--mut)]/70 resize-y focus:outline-none focus:border-[#0a63e8]"
                     />
                   </label>

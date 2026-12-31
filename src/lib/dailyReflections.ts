@@ -18,36 +18,24 @@ export type ReflectionFieldKey = MorningFieldKey | EveningFieldKey;
 export interface ReflectionQuestion<K extends ReflectionFieldKey = ReflectionFieldKey> {
   key: K;
   number: number;
-  tag: string;
   prompt: string;
-  hint: string;
-  placeholder: string;
 }
 
 export const MORNING_QUESTIONS: Array<ReflectionQuestion<MorningFieldKey>> = [
   {
     key: 'morning_grounding',
     number: 1,
-    tag: 'Affect Labeling · Lieberman 2007 + Seligman 2005',
-    prompt: 'Label my exact state (1–3 words) + 1 specific event going well and why',
-    hint: 'Putting feelings into words dampens amygdala reactivity via RVLPFC; causal attribution counters negativity bias.',
-    placeholder: 'State: restless, 6h sleep. Going well: finished API setup because I isolated one bug first.',
+    prompt: 'Label my exact state (1–3 words) + 1 specific event going well and why'
   },
   {
     key: 'morning_priority',
     number: 2,
-    tag: 'Mental Contrasting · Oettingen / Wang 2021',
-    prompt: 'What is my desired outcome today, and what internal obstacle inside me blocks it?',
-    hint: 'Positive fantasy alone lowers effort; contrasting a clear outcome against your real inner obstacle activates action.',
-    placeholder: 'Outcome: ship auth module before 3 PM. Internal obstacle: urge to open feeds when hitting an unfamiliar error.',
+    prompt: 'What is my desired outcome today, and what internal obstacle inside me blocks it?'
   },
   {
     key: 'morning_guardrail',
     number: 3,
-    tag: 'Implementation Intention · Gollwitzer 2006 (d = 0.65)',
-    prompt: 'If [exact cue or urge happens], then I will [specific observable action]',
-    hint: 'Pre-wiring a concrete cue-to-action script shifts control from depleted willpower to automatic cue detection.',
-    placeholder: 'If I feel stuck for 5 mins and reach for my phone, then I will leave the phone in another room and write 1 debug test.',
+    prompt: 'If [exact cue or urge happens], then I will [specific observable action]'
   },
 ];
 
@@ -55,34 +43,22 @@ export const EVENING_QUESTIONS: Array<ReflectionQuestion<EveningFieldKey>> = [
   {
     key: 'evening_learned',
     number: 1,
-    tag: 'Retrieval Practice · Karpicke & Roediger 2006',
-    prompt: 'What did I learn?',
-    hint: 'Free recall from memory without checking notes strengthens neural memory traces more than passive re-reading.',
-    placeholder: 'From memory, the core mechanism or lesson today was…',
+    prompt: 'What did I learn?'
   },
   {
     key: 'evening_disagreed',
     number: 2,
-    tag: 'Elaborative Interrogation · Pressley et al.',
     prompt: 'What did I disagree with?',
-    hint: 'Challenging an idea, habit, or assumption with "why might this be flawed?" forces deep schema integration.',
-    placeholder: 'Claim, approach, or impulse I rejected — and the evidence against it…',
   },
   {
     key: 'evening_life_link',
     number: 3,
-    tag: 'Schema Transfer · Near → Far Mapping',
     prompt: 'Where do I see this in my life?',
-    hint: 'Mapping a concept onto your real decisions, coding, or habits builds transferable mental models.',
-    placeholder: 'Where this same pattern shows up in my work, focus, or behavior…',
   },
   {
     key: 'evening_differently',
     number: 4,
-    tag: 'Cognitive Offload · Scullin et al. 2018',
-    prompt: 'What will I do differently?',
-    hint: 'Writing one concrete next action clears unfinished-task tension (Zeigarnik effect), improving sleep and follow-through.',
-    placeholder: 'Tomorrow at [time/cue], my specific behavioral adjustment is…',
+    prompt: 'What will I do differently?'
   },
 ];
 

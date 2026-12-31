@@ -30,7 +30,7 @@ describe('DailyReflectionCard', () => {
     expect(screen.getByText(/3\. Where do I see this in my life\?/i)).toBeInTheDocument();
     expect(screen.getByText(/4\. What will I do differently\?/i)).toBeInTheDocument();
 
-    const learnedInput = screen.getByPlaceholderText(/From memory, the core mechanism/i);
+    const learnedInput = screen.getByRole('textbox', { name: /1\. What did I learn\?/i });
     fireEvent.change(learnedInput, {
       target: { value: 'Free recall strengthens retrieval paths.' },
     });
