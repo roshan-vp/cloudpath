@@ -25,7 +25,6 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import { EFFORT_BUCKET_META } from '../lib/executionPlan';
 import type { FocusQuote } from '../lib/focusQuotes';
 import {
   canMinimizeFullscreen,
@@ -242,8 +241,6 @@ export function FocusFullscreenOverlay({
   if (!open) return null;
 
   const subtasks = linkedTask?.subtasks ?? [];
-  const effortMeta =
-    EFFORT_BUCKET_META.find((b) => b.id === timerState.effortBucket) ?? EFFORT_BUCKET_META[0];
   const elapsedSecs = Math.floor(elapsedMs / 1000);
 
   const [minsPart, secsPart] = (isStopwatch ? stopwatchText.slice(0, 5) : timeText).split(':');
@@ -881,14 +878,12 @@ export function FocusFullscreenOverlay({
 
       {/* Subtle Footer Meta */}
       <footer className="relative z-10 max-w-6xl w-full mx-auto flex flex-wrap items-center justify-center gap-2 mono-label text-[10px] text-white/45">
-        <span>{effortMeta.label}</span>
         {timerState.pausesCount > 0 && (
           <>
-            <span>·</span>
             <span>{timerState.pausesCount} pauses</span>
+            <span>·</span>
           </>
         )}
-        <span>·</span>
         <span>
           {hardLocked
             ? 'Hard Mode active: Pause, Stop & Minimize unlock during Break'

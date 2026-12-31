@@ -55,20 +55,9 @@ describe('FocusFullscreenOverlay & Engine', () => {
       { initialProps: { tick: 0 } },
     );
 
-    const studyTotals = {
-      todaySeconds: 0,
-      lateNightTodaySeconds: 0,
-      weekSeconds: 0,
-      monthSeconds: 0,
-      allTimeSeconds: 0,
-      todayPomodoroCount: 0,
-      byDayMinutes: {},
-      byTaskSeconds: {},
-    };
-
     const renderAll = () => (
       <>
-        <FocusTimerCard tasks={[]} studyTotals={studyTotals} engine={result.current} />
+        <FocusTimerCard tasks={[]} engine={result.current} />
         <FocusStartConfirmModal
           pending={result.current.pendingStart}
           emergenciesRemaining={result.current.emergenciesRemaining}

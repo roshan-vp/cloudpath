@@ -1,16 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { DailyReflectionCard } from './components/DailyReflectionCard';
-import { DoThisNowCard } from './components/DoThisNowCard';
 import { FocusFullscreenOverlay } from './components/FocusFullscreenOverlay';
 import { FocusMiniPlayer } from './components/FocusMiniPlayer';
 import { FocusStartConfirmModal } from './components/FocusStartConfirmModal';
-import { FocusTimerCard, type ExternalFocusTrigger } from './components/FocusTimerCard';
+import { FocusTimerCard } from './components/FocusTimerCard';
 import { HeroHeader, type AppTab } from './components/HeroHeader';
 import { LearningLabSection } from './components/LearningLabSection';
 import { LoginPage } from './components/LoginPage';
 import { AppBootSkeleton } from './components/MotionPrimitives';
 import { SettingsModal } from './components/SettingsModal';
-import { StreakCard } from './components/StreakCard';
 import { TasksBoard } from './components/TasksBoard';
 import { ToastContainer } from './components/ToastContainer';
 import { WeeklyReviewSection } from './components/WeeklyReviewSection';
@@ -24,34 +22,8 @@ import { useToast } from './hooks/useToast';
 import { useTracker } from './hooks/useTracker';
 import { useUserSettings } from './hooks/useUserSettings';
 import { formatLocalDate } from './lib/dates';
-import {
-  buildTaskDeadlineDefault,
-  linkDeadlineToTask,
-  loadDeadlineTaskLinks,
-  pruneDeadlineTaskLinks,
-  saveDeadlineTaskLinks,
-  unlinkDeadline,
-  type DeadlineTaskLinks,
-} from './lib/deadlineLinks';
-import {
-  loadExecutionState,
-  saveExecutionState,
-  type EffortBucket,
-  type ExecutionPlanState,
-} from './lib/executionPlan';
-import {
-  isLateNightStreakWindow,
-  loadFreezeThresholdHours,
-  saveFreezeThresholdHours,
-  type WeeklyFreezeThresholdHours,
-} from './lib/streaks';
-import {
-  isStreakSoundMuted,
-  playStreakCelebrationSound,
-  setStreakSoundMuted,
-} from './lib/streakSound';
-import type { ConfidenceLevel, ReviewRating } from './lib/sm2';
 import { exportBackupJson, exportTasksCsv } from './lib/exportData';
+import type { ConfidenceLevel, ReviewRating } from './lib/sm2';
 import type { Flashcard, Task } from './types';
 
 export default function App() {
@@ -61,49 +33,13 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState<AppTab>('today');
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [recallPromptTask, setRecallPromptTask] = useState<string | null>(null);
-  const [quickRecallText, setQuickRecallText] = useState('');
-  const [sessionOutputType, setSessionOutputType] = useState('Built / improved feature');
-  const [attemptedBeforeTutorial, setAttemptedBeforeTutorial] = useState(true);
-  const [focusTrigger, setFocusTrigger] = useState<ExternalFocusTrigger | null>(null);
-  const [freezeThresholdHours, setFreezeThresholdHours] = useState<WeeklyFreezeThresholdHours>(() =>
-    loadFreezeThresholdHours(),
-  );
-  const [soundMuted, setSoundMuted] = useState<boolean>(() => isStreakSoundMuted());
-  const [autoFreezeAttemptedDate, setAutoFreezeAttemptedDate] = useState<string>('');
-  const [executionState, setExecutionState] = useState<ExecutionPlanState>(() =>
-    loadExecutionState(),
-  );
-  const [deadlineTaskLinks, setDeadlineTaskLinks] = useState<DeadlineTaskLinks>(() =>
-    loadDeadlineTaskLinks(),
-  );
-
-  const updateExecutionState = useCallback(
-    (updater: (prev: ExecutionPlanState) => ExecutionPlanState) => {
-      setExecutionState((prev) => saveExecutionState(updater(prev)));
-    },
-    [],
-  );
 
   const userId = user?.id;
   const userSettings = useUserSettings(userId, showToast);
   const tasksApi = useTasks(userId, showToast);
-  const tracker = useTracker(
-    userId,
-    showToast,
-    userSettings.streakShieldsUsed,
-    freezeThresholdHours,
-  );
+  const tracker = useTracker(userId, showToast);
   const learning = useLearningLab(userId, showToast);
   const dailyReflections = useDailyReflections(userId, showToast);
-
-  const handleToggleTodayDone = useCallback(async () => {
-    const nextDone = await tracker.toggleTodayDone();
-    if (nextDone) {
-      playStreakCelebrationSound('ignite');
-      showToast({ message: 'Today’s streak ignited!', variant: 'success' });
-    }
-  }, [tracker, showToast]);
 
   const handleSessionComplete = useCallback(
     async (params: {
@@ -111,69 +47,11 @@ export default function App() {
       durationSeconds: number;
       source: 'pomodoro' | 'stopwatch';
       taskId?: string | null;
-      effortBucket?: EffortBucket;
     }) => {
-      const wasCheckedBefore = tracker.streakStats.checkedToday;
-      const prevMins = tracker.streakStats.todayFocusMinutes;
-      const prevLateMins = tracker.streakStats.lateNightTodayMinutes;
-      const lateNightAllowed = isLateNightStreakWindow();
-      const addedMins = Math.round(
-        params.durationSeconds > 0 ? params.durationSeconds / 60 : params.minutes,
-      );
-
-      const saved = await tracker.addFocusSession(params);
-      if (saved && params.effortBucket) {
-        updateExecutionState((prev) => ({
-          ...prev,
-          sessionBuckets: {
-            ...prev.sessionBuckets,
-            [saved.id]: params.effortBucket!,
-          },
-        }));
-      }
-      const reached2Hours = prevMins < 120 && prevMins + addedMins >= 120;
-      const savedViaLateNight =
-        lateNightAllowed &&
-        prevMins + addedMins < 120 &&
-        prevLateMins < 10 &&
-        prevLateMins + addedMins >= 10;
-
-      if (saved && savedViaLateNight) {
-        void tracker.upsertTodayCheckin({ done: true, bad_day: true });
-      }
-      if (saved && !wasCheckedBefore && (reached2Hours || savedViaLateNight)) {
-        playStreakCelebrationSound('ignite');
-        showToast({ message: 'Today’s streak ignited!', variant: 'success' });
-      }
-      return saved;
+      return await tracker.addFocusSession(params);
     },
-    [tracker, updateExecutionState, showToast],
+    [tracker],
   );
-
-  useEffect(() => {
-    if (
-      tracker.loading ||
-      userSettings.loading ||
-      !tracker.streakStats.canUseShield ||
-      autoFreezeAttemptedDate === tracker.yesterdayStr
-    ) {
-      return;
-    }
-    setAutoFreezeAttemptedDate(tracker.yesterdayStr);
-    void userSettings.activateWeeklyShield(tracker.yesterdayStr).then((ok) => {
-      if (ok) {
-        playStreakCelebrationSound('freeze');
-        showToast({ message: 'Weekly Streak Freeze protected yesterday.', variant: 'info' });
-      }
-    });
-  }, [
-    tracker.loading,
-    tracker.streakStats.canUseShield,
-    tracker.yesterdayStr,
-    userSettings,
-    autoFreezeAttemptedDate,
-    showToast,
-  ]);
 
   const handleToggleTaskComplete = useCallback(
     async (id: string) => {
@@ -196,13 +74,6 @@ export default function App() {
     [learning],
   );
 
-  const handleAddErrorLog = useCallback(
-    async (input: { topic: string; what_happened: string; why: string; fix: string }) => {
-      return await learning.addErrorLog(input);
-    },
-    [learning],
-  );
-
   const handleSaveWeeklyReview = useCallback(
     async (content: string) => {
       await tracker.saveWeeklyReview(content);
@@ -210,16 +81,10 @@ export default function App() {
     [tracker],
   );
 
-  const handleAfterWorkSession = useCallback((linkedTitle: string) => {
-    setRecallPromptTask(linkedTitle);
-  }, []);
-
   const focusEngine = useFocusEngine({
     userId,
     tasks: tasksApi.tasks,
-    externalTrigger: focusTrigger,
     onSessionComplete: handleSessionComplete,
-    onAfterWorkSession: handleAfterWorkSession,
   });
 
   const handleToggleSubtask = useCallback(
@@ -253,54 +118,6 @@ export default function App() {
     [tasksApi, learning, showToast],
   );
 
-  useEffect(() => {
-    saveDeadlineTaskLinks(deadlineTaskLinks);
-  }, [deadlineTaskLinks]);
-
-  useEffect(() => {
-    if (tracker.loading || tasksApi.loading) return;
-    const validDeadlines = new Set(tracker.deadlines.map((d) => d.id));
-    const validTasks = new Set(tasksApi.tasks.map((t) => t.id));
-    setDeadlineTaskLinks((prev) => pruneDeadlineTaskLinks(prev, validDeadlines, validTasks));
-  }, [tracker.loading, tasksApi.loading, tracker.deadlines, tasksApi.tasks]);
-
-  const handleLinkDeadlineToTask = useCallback((deadlineId: string, taskId: string) => {
-    setDeadlineTaskLinks((prev) => linkDeadlineToTask(prev, deadlineId, taskId));
-  }, []);
-
-  const handleUnlinkDeadline = useCallback((deadlineId: string) => {
-    setDeadlineTaskLinks((prev) => unlinkDeadline(prev, deadlineId));
-  }, []);
-
-  const handleDeleteDeadline = useCallback(
-    async (deadlineId: string) => {
-      await tracker.deleteDeadline(deadlineId);
-      setDeadlineTaskLinks((prev) => unlinkDeadline(prev, deadlineId));
-    },
-    [tracker],
-  );
-
-  const handleSyncTaskDueDate = useCallback(
-    async (taskId: string, dueDate: string) => {
-      if (!dueDate) return;
-      await tasksApi.updateTask(taskId, { due_date: dueDate });
-    },
-    [tasksApi],
-  );
-
-  const handleCreateDeadlineForTask = useCallback(
-    async (task: Task) => {
-      const defaults = buildTaskDeadlineDefault(task, tasksApi.todayStr);
-      const created = await tracker.addDeadline(defaults.title, defaults.targetIso, defaults.category);
-      if (!created) return;
-      setDeadlineTaskLinks((prev) => linkDeadlineToTask(prev, created.id, task.id));
-      if (!task.due_date) {
-        await tasksApi.updateTask(task.id, { due_date: defaults.dueDate });
-      }
-    },
-    [tracker, tasksApi],
-  );
-
   if (authLoading) {
     return <AppBootSkeleton />;
   }
@@ -322,80 +139,14 @@ export default function App() {
           onToggleTheme={toggleTheme}
           onOpenSettings={() => setSettingsOpen(true)}
           onSignOut={signOut}
-          deadlines={tracker.deadlines}
-          tasks={tasksApi.tasks}
-          todayStr={tasksApi.todayStr}
-          deadlineTaskLinks={deadlineTaskLinks}
-          onAddDeadline={tracker.addDeadline}
-          onDeleteDeadline={handleDeleteDeadline}
-          onLinkDeadlineToTask={handleLinkDeadlineToTask}
-          onUnlinkDeadline={handleUnlinkDeadline}
-          onSyncTaskDueDate={handleSyncTaskDueDate}
-          onCreateTaskFromDeadline={tasksApi.createTask}
           skills={learning.skills}
-          direction={executionState.direction}
         />
 
-        <main className="mt-4 space-y-8">
+        <main className="mt-5 space-y-8">
           {activeTab === 'today' && (
-            <section className="space-y-4">
-              <DoThisNowCard
-                tasks={tasksApi.tasks}
-                todayStr={tasksApi.todayStr}
-                lateNightWindowOpen={tracker.streakStats.lateNightWindowOpen}
-                onStartFocus={(taskId, minutes) => {
-                  setFocusTrigger({ key: Date.now(), minutes, taskId });
-                  if (minutes === 10 && isLateNightStreakWindow() && !tracker.todayCheckin?.bad_day) {
-                    tracker.upsertTodayCheckin({ bad_day: true });
-                  }
-                }}
-                onCompleteTask={handleToggleTaskComplete}
-              />
-
-              {/* Bento Grid: Streak + Merged Timer/Stopwatch */}
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
-                <div className="lg:col-span-6 flex">
-                  <div className="w-full flex">
-                    <StreakCard
-                      stats={tracker.streakStats}
-                      soundMuted={soundMuted}
-                      onToggleSound={() => {
-                        const next = !soundMuted;
-                        setSoundMuted(next);
-                        setStreakSoundMuted(next);
-                      }}
-                      onChangeFreezeThreshold={(hrs) => {
-                        setFreezeThresholdHours(hrs);
-                        saveFreezeThresholdHours(hrs);
-                      }}
-                      onToggleDone={handleToggleTodayDone}
-                      onStartLateNightRescue={() =>
-                        setFocusTrigger({ key: Date.now(), minutes: 10, taskId: null })
-                      }
-                      onUseWeeklyShield={async () => {
-                        const ok = await userSettings.activateWeeklyShield(tracker.yesterdayStr);
-                        if (ok) {
-                          playStreakCelebrationSound('freeze');
-                          showToast({
-                            message: 'Weekly Streak Freeze applied for yesterday.',
-                            variant: 'info',
-                          });
-                        }
-                      }}
-                    />
-                  </div>
-                </div>
-
-                <div className="lg:col-span-6 flex">
-                  <div className="w-full flex">
-                    <FocusTimerCard
-                      tasks={tasksApi.tasks}
-                      studyTotals={tracker.studyTotals}
-                      engine={focusEngine}
-                    />
-                  </div>
-                </div>
-              </div>
+            <section className="space-y-6">
+              {/* Focus Timer */}
+              <FocusTimerCard tasks={tasksApi.tasks} engine={focusEngine} />
 
               {/* Daily Morning & End-of-Day Reflection */}
               <DailyReflectionCard
@@ -408,11 +159,7 @@ export default function App() {
 
               {/* Editable To-Do List */}
               <TasksBoard
-                tasks={
-                  tracker.todayCheckin?.bad_day
-                    ? tasksApi.tasks.filter((t) => t.is_must_do || t.status !== 'done').slice(0, 3)
-                    : tasksApi.tasks
-                }
+                tasks={tasksApi.tasks}
                 loading={tasksApi.loading}
                 todayStr={tasksApi.todayStr}
                 byTaskSeconds={tracker.studyTotals.byTaskSeconds}
@@ -424,10 +171,6 @@ export default function App() {
                 onReorderTasks={tasksApi.reorderTasks}
                 onSaveImportantPoints={learning.addLearningLog}
                 onCreateFlashcard={learning.createCard}
-                deadlines={tracker.deadlines}
-                deadlineTaskLinks={deadlineTaskLinks}
-                onCreateDeadlineForTask={handleCreateDeadlineForTask}
-                onDeleteDeadline={handleDeleteDeadline}
               />
             </section>
           )}
@@ -437,17 +180,13 @@ export default function App() {
               decks={learning.decks}
               cards={learning.cards}
               dueCards={learning.dueCards}
-              calibration={learning.calibration}
               learningLogs={learning.learningLogs}
-              errorLogs={learning.errorLogs}
               skills={learning.skills}
               onCreateDeck={learning.createDeck}
               onCreateCard={learning.createCard}
               onDeleteCard={learning.deleteCard}
               onReviewCard={handleReviewCard}
               onAddLearningLog={learning.addLearningLog}
-              onAddErrorLog={handleAddErrorLog}
-              onMarkErrorReviewed={learning.markErrorReviewed}
               onSetSkillLevel={learning.setSkillLevel}
             />
           )}
@@ -457,10 +196,7 @@ export default function App() {
               weeklyReview={tracker.weeklyReview}
               weekStartStr={tracker.weekStartStr}
               studyTotals={tracker.studyTotals}
-              focusSessions={tracker.focusSessions}
-              executionState={executionState}
               onSaveWeeklyReview={handleSaveWeeklyReview}
-              studyStreak={tracker.streakStats}
             />
           )}
         </main>
@@ -479,7 +215,7 @@ export default function App() {
               onClick={() => setSettingsOpen(true)}
               className="mono-label px-4 py-2 rounded-full border border-[var(--line)] text-[var(--ink)] hover:bg-[var(--gray)]"
             >
-              Settings & Backup
+              Settings &amp; Backup
             </button>
           </div>
           <p className="mono-label text-[11px]">
@@ -487,95 +223,6 @@ export default function App() {
           </p>
         </footer>
       </div>
-
-      {/* Session Output Rule + Active Recall Prompt Modal */}
-      {recallPromptTask !== null && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-          <div
-            role="dialog"
-            aria-label="Session output log"
-            className="w-full max-w-md rounded-[24px] bg-[var(--bg)] border border-[var(--line)] p-6 shadow-2xl space-y-3 origin-top cp-menu-in"
-          >
-            <span className="mono-label text-[#0a63e8]">
-              Session Rule · Output Beats Input
-            </span>
-            <h3 className="font-semibold text-lg">What did you produce?</h3>
-            <p className="text-xs text-[var(--mut)]">
-              Topic: <b>{recallPromptTask}</b>. Never finish a session without leaving concrete
-              work or an independent takeaway.
-            </p>
-
-            <div className="flex flex-wrap gap-1.5">
-              {[
-                'Built / improved feature',
-                'Wrote script / config',
-                'Committed to GitHub',
-                'Debugged real issue',
-                'Recall note',
-              ].map((kind) => (
-                <button
-                  key={kind}
-                  type="button"
-                  onClick={() => setSessionOutputType(kind)}
-                  className={`px-2.5 py-1 rounded-full border mono-label text-[10px] transition ${
-                    sessionOutputType === kind
-                      ? 'bg-[#0b0d12] text-[#d6ff4d] border-[#0b0d12]'
-                      : 'border-[var(--line)] text-[var(--mut)] hover:text-[var(--ink)]'
-                  }`}
-                >
-                  {kind}
-                </button>
-              ))}
-            </div>
-
-            <label className="flex items-center gap-2 text-xs text-[var(--ink)] cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={attemptedBeforeTutorial}
-                onChange={(e) => setAttemptedBeforeTutorial(e.target.checked)}
-                className="cp-check"
-              />
-              <span>Attempted this myself before looking at a tutorial</span>
-            </label>
-
-            <textarea
-              rows={3}
-              autoFocus
-              value={quickRecallText}
-              onChange={(e) => setQuickRecallText(e.target.value)}
-              placeholder="What changed, broke, or got shipped? (commands, commit, or takeaway)…"
-              className="w-full px-3.5 py-2.5 rounded-2xl border border-[var(--line)] bg-[var(--gray)] text-sm"
-            />
-            <div className="flex gap-2 justify-end">
-              <button
-                type="button"
-                onClick={() => {
-                  setRecallPromptTask(null);
-                  setQuickRecallText('');
-                }}
-                className="px-4 py-2 rounded-full border border-[var(--line)] mono-label text-xs"
-              >
-                Skip
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  const text = quickRecallText.trim();
-                  if (text) {
-                    const prefix = `[${sessionOutputType}${attemptedBeforeTutorial ? ' · solo-first' : ''}] `;
-                    await learning.addLearningLog(recallPromptTask, `${prefix}${text}`);
-                  }
-                  setRecallPromptTask(null);
-                  setQuickRecallText('');
-                }}
-                className="px-4 py-2 rounded-full bg-[#d6ff4d] text-[#0b0d12] mono-label text-xs font-semibold"
-              >
-                Save output
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       <SettingsModal
         open={settingsOpen}
@@ -588,13 +235,10 @@ export default function App() {
           exportBackupJson(
             {
               tasks: tasksApi.tasks,
-              checkins: tracker.checkins,
               focus_sessions: tracker.focusSessions,
-              deadlines: tracker.deadlines,
               decks: learning.decks,
               cards: learning.cards,
               learning_log: learning.learningLogs,
-              error_logs: learning.errorLogs,
               skill_mastery: learning.skills,
               daily_reflections: dailyReflections.reflections,
             },

@@ -2,18 +2,14 @@ import { useMemo, useState, type FormEvent } from 'react';
 import {
   BookmarkPlus,
   BookOpen,
-  Bug,
-  CheckCircle2,
   Layers,
   Play,
   Plus,
-  RotateCcw,
-  Search,
   Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
-import type { CalibrationBucket, ConfidenceLevel, ReviewRating } from '../lib/sm2';
+import type { ConfidenceLevel, ReviewRating } from '../lib/sm2';
 import { extractYouTubeLinks } from '../lib/youtube';
 import {
   extractYouTubeToLearningLab,
@@ -23,7 +19,6 @@ import { MarkdownText } from './MarkdownText';
 import { ExpandableSearch } from './MotionPrimitives';
 import type {
   Deck,
-  ErrorLogEntry,
   Flashcard,
   LearningLogEntry,
   SkillLevel,
@@ -34,9 +29,7 @@ interface Props {
   decks: Deck[];
   cards: Flashcard[];
   dueCards: Flashcard[];
-  calibration: CalibrationBucket[];
   learningLogs: LearningLogEntry[];
-  errorLogs: ErrorLogEntry[];
   skills: SkillMastery[];
   onCreateDeck: (title: string, description?: string) => Promise<Deck | null>;
   onCreateCard: (input: {
@@ -52,13 +45,6 @@ interface Props {
     confidence: ConfidenceLevel,
   ) => Promise<void>;
   onAddLearningLog: (topic: string, recallText: string) => Promise<unknown>;
-  onAddErrorLog: (input: {
-    topic: string;
-    what_happened: string;
-    why: string;
-    fix: string;
-  }) => Promise<unknown>;
-  onMarkErrorReviewed: (entry: ErrorLogEntry) => Promise<void>;
   onSetSkillLevel: (skill: string, level: SkillLevel) => Promise<void>;
 }
 
@@ -73,17 +59,13 @@ export function LearningLabSection({
   decks,
   cards,
   dueCards,
-  calibration,
   learningLogs,
-  errorLogs,
   skills,
   onCreateDeck,
   onCreateCard,
   onDeleteCard,
   onReviewCard,
   onAddLearningLog,
-  onAddErrorLog,
-  onMarkErrorReviewed,
   onSetSkillLevel,
 }: Props) {
   // Flashcards state
@@ -108,14 +90,6 @@ export function LearningLabSection({
   const [ytSelPoints, setYtSelPoints] = useState<boolean[]>([]);
   const [ytSelCards, setYtSelCards] = useState<boolean[]>([]);
   const [ytSaving, setYtSaving] = useState(false);
-
-  // Error log state
-  const [errTopic, setErrTopic] = useState('');
-  const [errWhat, setErrWhat] = useState('');
-  const [errWhy, setErrWhy] = useState('');
-  const [errFix, setErrFix] = useState('');
-  const [errSearch, setErrSearch] = useState('');
-  const [reviewOldMode, setReviewOldMode] = useState(false);
 
   // Custom skill input
   const [newSkill, setNewSkill] = useState('');
@@ -171,38 +145,6 @@ export function LearningLabSection({
     setRecallTopic('');
     setRecallText('');
   };
-
-  const handleSaveError = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!errTopic.trim() || !errWhat.trim()) return;
-    await onAddErrorLog({
-      topic: errTopic,
-      what_happened: errWhat,
-      why: errWhy,
-      fix: errFix,
-    });
-    setErrTopic('');
-    setErrWhat('');
-    setErrWhy('');
-    setErrFix('');
-  };
-
-  const filteredErrors = useMemo(() => {
-    const q = errSearch.trim().toLowerCase();
-    const list = errorLogs.filter((e) => {
-      if (!q) return true;
-      return `${e.topic} ${e.what_happened} ${e.why} ${e.fix}`.toLowerCase().includes(q);
-    });
-    if (reviewOldMode) {
-      return [...list].sort((a, b) => {
-        if ((a.reviewed_count || 0) !== (b.reviewed_count || 0)) {
-          return (a.reviewed_count || 0) - (b.reviewed_count || 0);
-        }
-        return a.date.localeCompare(b.date);
-      });
-    }
-    return list;
-  }, [errorLogs, errSearch, reviewOldMode]);
 
   return (
     <section className="space-y-6">
@@ -403,54 +345,31 @@ export function LearningLabSection({
           </div>
         </div>
 
-        {/* Confidence Calibration Chart */}
+        {/* Active Recall Card */}
         <div className="lg:col-span-5 rounded-[24px] p-6 bg-[var(--blk)] text-white flex flex-col justify-between">
           <div>
-            <span className="mono-label text-[#d6ff4d]">Metacognition</span>
-            <h3 className="font-medium text-lg mt-1">Confidence Calibration</h3>
-            <p className="text-xs text-white/70 mt-1">
-              Compares your pre-reveal confidence against actual recall accuracy (Good/Easy).
+            <span className="mono-label text-[#d6ff4d]">Active Recall</span>
+            <h3 className="font-medium text-lg mt-1">Brain-Dump Without Notes</h3>
+            <p className="text-xs text-white/75 mt-1 leading-relaxed">
+              Close tabs and tutorials first. Write everything you remember about a concept — gaps
+              you spot right now lock in long-term retention.
             </p>
-
-            <div className="mt-5 space-y-4">
-              {calibration.map((bucket) => (
-                <div key={bucket.confidence}>
-                  <div className="flex justify-between text-xs mb-1">
-                    <span className="font-medium">{bucket.label}</span>
-                    <span className="font-mono text-white/80">
-                      {bucket.total > 0
-                        ? `${bucket.accuracyPct}% (${bucket.correct}/${bucket.total})`
-                        : 'No reviews yet'}
-                    </span>
-                  </div>
-                  <div className="h-3 rounded-full bg-white/15 overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-[#d6ff4d] transition-all"
-                      style={{ width: `${bucket.accuracyPct}%` }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
           </div>
 
-          {/* Active Recall Box */}
-          <form onSubmit={handleSaveRecall} className="mt-6 pt-5 border-t border-white/15 space-y-2">
-            <span className="mono-label text-[#d6ff4d] block">Active Recall</span>
-            <h4 className="font-medium text-sm">End-of-session: Write what you remember</h4>
+          <form onSubmit={handleSaveRecall} className="mt-5 space-y-2.5">
             <input
               type="text"
               value={recallTopic}
               onChange={(e) => setRecallTopic(e.target.value)}
               placeholder="Topic (e.g. VPC subnets & route tables)"
-              className="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-xs text-white placeholder:text-white/50"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-white/10 border border-white/15 text-xs text-white placeholder:text-white/50"
             />
             <textarea
-              rows={3}
+              rows={6}
               value={recallText}
               onChange={(e) => setRecallText(e.target.value)}
-              placeholder="Close notes first. Brain-dump everything you remember…"
-              className="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-xs text-white placeholder:text-white/50"
+              placeholder="Write what you remember from memory…"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-white/10 border border-white/15 text-xs text-white placeholder:text-white/50"
             />
             <button
               type="submit"
@@ -752,125 +671,7 @@ export function LearningLabSection({
         })()}
       </div>
 
-      {/* Row 2: Error Log (Debugging & Fixes) */}
-      <div className="rounded-[24px] p-6 bg-[var(--gray)] border border-[var(--line)]">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-            <div className="flex items-center gap-2">
-              <Bug className="w-4 h-4 text-red-500" />
-              <h3 className="font-medium text-lg">Error Log</h3>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setReviewOldMode((v) => !v)}
-                className={`mono-label px-3 py-1.5 rounded-full border text-xs inline-flex items-center gap-1 transition ${
-                  reviewOldMode
-                    ? 'bg-[#0b0d12] text-[#d6ff4d] border-[#0b0d12]'
-                    : 'border-[var(--line)] text-[var(--mut)]'
-                }`}
-              >
-                <RotateCcw className="w-3 h-3" />
-                Review old mistakes
-              </button>
-            </div>
-          </div>
-
-          <form onSubmit={handleSaveError} className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-4">
-            <input
-              type="text"
-              value={errTopic}
-              onChange={(e) => setErrTopic(e.target.value)}
-              placeholder="Topic (e.g. Terraform state lock)"
-              className="px-3 py-2 rounded-xl border border-[var(--line)] bg-[var(--bg)] text-xs"
-            />
-            <input
-              type="text"
-              value={errWhat}
-              onChange={(e) => setErrWhat(e.target.value)}
-              placeholder="What happened?"
-              className="px-3 py-2 rounded-xl border border-[var(--line)] bg-[var(--bg)] text-xs"
-            />
-            <input
-              type="text"
-              value={errWhy}
-              onChange={(e) => setErrWhy(e.target.value)}
-              placeholder="Why did it fail?"
-              className="px-3 py-2 rounded-xl border border-[var(--line)] bg-[var(--bg)] text-xs"
-            />
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={errFix}
-                onChange={(e) => setErrFix(e.target.value)}
-                placeholder="Fix / takeaway"
-                className="flex-1 px-3 py-2 rounded-xl border border-[var(--line)] bg-[var(--bg)] text-xs"
-              />
-              <button
-                type="submit"
-                className="px-4 py-2 rounded-full bg-[#d6ff4d] text-[#0b0d12] mono-label font-semibold"
-              >
-                Log
-              </button>
-            </div>
-          </form>
-
-          <div className="relative mb-3">
-            <Search className="w-3.5 h-3.5 text-[var(--mut)] absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="search"
-              value={errSearch}
-              onChange={(e) => setErrSearch(e.target.value)}
-              placeholder="Search errors by topic, cause, or fix…"
-              className="w-full pl-8 pr-3 py-2 rounded-full border border-[var(--line)] bg-[var(--bg)] text-xs"
-            />
-          </div>
-
-          <div className="space-y-2 max-h-72 overflow-y-auto">
-            {filteredErrors.length === 0 ? (
-              <p className="text-xs text-[var(--mut)] text-center py-6">
-                No logged mistakes yet. Every bug you document here saves hours later.
-              </p>
-            ) : (
-              filteredErrors.map((err) => (
-                <div
-                  key={err.id}
-                  className="rounded-2xl bg-[var(--bg)] border border-[var(--line)] p-3.5 text-xs space-y-1"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-sm">{err.topic}</span>
-                    <div className="flex items-center gap-2">
-                      <span className="mono-label text-[10px] text-[var(--mut)]">{err.date}</span>
-                      <button
-                        type="button"
-                        onClick={() => onMarkErrorReviewed(err)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--gray)] hover:bg-[#d6ff4d] hover:text-[#0b0d12] mono-label text-[10px] transition"
-                      >
-                        <CheckCircle2 className="w-3 h-3" />
-                        Reviewed ({err.reviewed_count})
-                      </button>
-                    </div>
-                  </div>
-                  <p>
-                    <b>What:</b> {err.what_happened}
-                  </p>
-                  {err.why && (
-                    <p className="text-[var(--mut)]">
-                      <b>Why:</b> {err.why}
-                    </p>
-                  )}
-                  {err.fix && (
-                    <p className="text-emerald-700 dark:text-emerald-300">
-                      <b>Fix:</b> {err.fix}
-                    </p>
-                  )}
-                </div>
-              ))
-            )}
-          </div>
-        </div>
-
-      {/* Row 3: Skill Mastery Matrix */}
+      {/* Row 2: Skill Mastery Matrix */}
       <div className="rounded-[24px] p-6 bg-[var(--gray)] border border-[var(--line)]">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div>

@@ -1,6 +1,5 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import {
-  CalendarClock,
   Check,
   CheckCircle2,
   CheckSquare,
@@ -17,7 +16,6 @@ import {
   X,
 } from 'lucide-react';
 import type { CreateTaskInput } from '../hooks/useTasks';
-import { findDeadlineForTask, type DeadlineTaskLinks } from '../lib/deadlineLinks';
 import {
   DEFAULT_TASK_CATEGORIES,
   groupTasksByCategory,
@@ -28,7 +26,7 @@ import {
 } from '../lib/taskCategories';
 import { formatRecurrenceLabel, parseQuickTask } from '../lib/todoistParser';
 import { extractYouTubeLinks } from '../lib/youtube';
-import type { Deadline, Task, TaskFilter, TaskPriority, TaskSort, TaskStatus } from '../types';
+import type { Task, TaskFilter, TaskPriority, TaskSort, TaskStatus } from '../types';
 import {
   ExpandableSearch,
   GlidingTabs,
@@ -55,10 +53,6 @@ interface Props {
     back: string;
     tags?: string[];
   }) => Promise<unknown>;
-  deadlines?: Deadline[];
-  deadlineTaskLinks?: DeadlineTaskLinks;
-  onCreateDeadlineForTask?: (task: Task) => Promise<void>;
-  onDeleteDeadline?: (deadlineId: string) => Promise<void>;
 }
 
 const PRIORITY_RANK: Record<TaskPriority, number> = { high: 0, medium: 1, low: 2 };
@@ -76,10 +70,6 @@ export function TasksBoard({
   onReorderTasks,
   onSaveImportantPoints,
   onCreateFlashcard,
-  deadlines = [],
-  deadlineTaskLinks = {},
-  onCreateDeadlineForTask,
-  onDeleteDeadline,
 }: Props) {
   const [title, setTitle] = useState('');
   const [priority, setPriority] = useState<TaskPriority>('medium');
@@ -344,9 +334,6 @@ export function TasksBoard({
         onAddCategory={(name) => {
           addCategory(name);
         }}
-        linkedDeadline={findDeadlineForTask(deadlines, deadlineTaskLinks, task.id)}
-        onCreateDeadlineForTask={onCreateDeadlineForTask}
-        onDeleteDeadline={onDeleteDeadline}
       />
     );
   }
@@ -1067,12 +1054,6 @@ export function TasksBoard({
                             {t.due_date && (
                               <span className="mono-label px-1.5 py-0.5 rounded-full bg-[var(--bg)] text-[var(--mut)]">
                                 {t.due_date === todayStr ? 'Today' : t.due_date}
-                              </span>
-                            )}
-                            {findDeadlineForTask(deadlines, deadlineTaskLinks, t.id) && (
-                              <span className="mono-label px-1.5 py-0.5 rounded-full bg-[#0b0d12] text-[#d6ff4d] inline-flex items-center gap-0.5">
-                                <CalendarClock className="w-2.5 h-2.5" aria-hidden="true" />
-                                DL
                               </span>
                             )}
                             {rec && (

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { pad2 } from '../lib/dates';
-import { inferEffortBucketFromCategory, type EffortBucket } from '../lib/executionPlan';
 import { pickFocusQuote } from '../lib/focusQuotes';
 import {
   canPauseTimer,
@@ -64,7 +63,6 @@ interface UseFocusEngineOptions {
     durationSeconds: number;
     source: 'pomodoro' | 'stopwatch';
     taskId?: string | null;
-    effortBucket?: EffortBucket;
   }) => Promise<unknown>;
   onAfterWorkSession?: (linkedTaskTitle: string) => void;
   onFocusCardScroll?: () => void;
@@ -353,7 +351,6 @@ export function useFocusEngine({
       durationSeconds: workSeconds,
       source: 'pomodoro',
       taskId: snapshot.linkedTaskId || null,
-      effortBucket: snapshot.effortBucket,
     });
     const linkedTitle =
       tasksRef.current.find((t) => t.id === snapshot.linkedTaskId)?.title ?? 'Study session';
@@ -631,10 +628,6 @@ export function useFocusEngine({
       }
 
       const nextTaskId = req.taskId ?? cur.linkedTaskId;
-      const matchedTask = tasksRef.current.find((row) => row.id === nextTaskId);
-      const nextBucket = matchedTask
-        ? inferEffortBucketFromCategory(matchedTask.category)
-        : cur.effortBucket;
 
       const secs = Math.max(1, req.seconds);
       const nextState: PersistedTimerState = {
@@ -651,7 +644,6 @@ export function useFocusEngine({
         pausesCount: req.overridePreset ? 0 : cur.pausesCount,
         distractionsCount: req.overridePreset ? 0 : cur.distractionsCount,
         linkedTaskId: nextTaskId || '',
-        effortBucket: nextBucket,
         activeCycleId:
           req.phase === 'work' ? cur.activeCycleId ?? newCycleId() : null,
       };
@@ -788,20 +780,10 @@ export function useFocusEngine({
   const setLinkedTaskId = useCallback(
     (nextId: string) => {
       const cur = timerStateRef.current;
-      const t = tasksRef.current.find((row) => row.id === nextId);
       commitState({
         ...cur,
         linkedTaskId: nextId,
-        effortBucket: t ? inferEffortBucketFromCategory(t.category) : cur.effortBucket,
       });
-    },
-    [commitState],
-  );
-
-  const setEffortBucket = useCallback(
-    (bucket: EffortBucket) => {
-      const cur = timerStateRef.current;
-      commitState({ ...cur, effortBucket: bucket });
     },
     [commitState],
   );
@@ -867,7 +849,6 @@ export function useFocusEngine({
       durationSeconds: secs,
       source: 'stopwatch',
       taskId: cur.linkedTaskId || null,
-      effortBucket: cur.effortBucket,
     });
     setSavingSw(false);
     swReset();
@@ -1028,7 +1009,6 @@ export function useFocusEngine({
     setAutoStartFocus,
     setSoundEnabled,
     setLinkedTaskId,
-    setEffortBucket,
     requestStartTimer,
     requestStartStopwatch,
     confirmPendingStart,

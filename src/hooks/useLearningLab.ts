@@ -1,21 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { formatLocalDate, getWeekStartStr } from '../lib/dates';
+import { formatLocalDate } from '../lib/dates';
 import {
   calculateSM2,
-  computeCalibration,
   type ConfidenceLevel,
   type ReviewRating,
 } from '../lib/sm2';
 import type {
   CardReview,
   Deck,
-  ErrorLogEntry,
   Flashcard,
   LearningLogEntry,
   SkillLevel,
   SkillMastery,
-  TeachSession,
   ToastItem,
 } from '../types';
 
@@ -39,13 +36,10 @@ export function useLearningLab(userId: string | undefined, showToast: ShowToastF
   const [cards, setCards] = useState<Flashcard[]>([]);
   const [reviews, setReviews] = useState<CardReview[]>([]);
   const [learningLogs, setLearningLogs] = useState<LearningLogEntry[]>([]);
-  const [errorLogs, setErrorLogs] = useState<ErrorLogEntry[]>([]);
-  const [teachSessions, setTeachSessions] = useState<TeachSession[]>([]);
   const [skills, setSkills] = useState<SkillMastery[]>([]);
   const [loading, setLoading] = useState(true);
 
   const todayStr = formatLocalDate();
-  const weekStartStr = getWeekStartStr();
 
   const loadAll = useCallback(async () => {
     if (!userId) {
@@ -54,13 +48,11 @@ export function useLearningLab(userId: string | undefined, showToast: ShowToastF
     }
     setLoading(true);
     try {
-      const [dkRes, cdRes, rvRes, llRes, elRes, tsRes, smRes] = await Promise.all([
+      const [dkRes, cdRes, rvRes, llRes, smRes] = await Promise.all([
         supabase.from('decks').select('*').order('created_at', { ascending: true }),
         supabase.from('cards').select('*').order('next_due', { ascending: true }),
         supabase.from('reviews').select('*').order('reviewed_at', { ascending: false }).limit(500),
         supabase.from('learning_log').select('*').order('created_at', { ascending: false }).limit(50),
-        supabase.from('error_logs').select('*').order('date', { ascending: false }).limit(100),
-        supabase.from('teach_sessions').select('*').order('created_at', { ascending: false }).limit(20),
         supabase.from('skill_mastery').select('*').order('skill', { ascending: true }),
       ]);
 
@@ -68,8 +60,6 @@ export function useLearningLab(userId: string | undefined, showToast: ShowToastF
       if (cdRes.data) setCards(cdRes.data as Flashcard[]);
       if (rvRes.data) setReviews(rvRes.data as CardReview[]);
       if (llRes.data) setLearningLogs(llRes.data as LearningLogEntry[]);
-      if (elRes.data) setErrorLogs(elRes.data as ErrorLogEntry[]);
-      if (tsRes.data) setTeachSessions(tsRes.data as TeachSession[]);
 
       if (smRes.data && smRes.data.length > 0) {
         setSkills(smRes.data as SkillMastery[]);
@@ -99,8 +89,6 @@ export function useLearningLab(userId: string | undefined, showToast: ShowToastF
     () => cards.filter((c) => c.next_due <= todayStr),
     [cards, todayStr],
   );
-
-  const calibration = useMemo(() => computeCalibration(reviews), [reviews]);
 
   const createDeck = useCallback(
     async (title: string, description = '') => {
@@ -264,108 +252,6 @@ export function useLearningLab(userId: string | undefined, showToast: ShowToastF
     [userId, todayStr, showToast],
   );
 
-  const addErrorLog = useCallback(
-    async (input: { topic: string; what_happened: string; why: string; fix: string }) => {
-      if (!userId) return null;
-      const topic = input.topic.trim().slice(0, 100);
-      const what = input.what_happened.trim().slice(0, 600);
-      if (!topic || !what) return null;
-
-      const { data, error } = await supabase
-        .from('error_logs')
-        .insert({
-          date: todayStr,
-          topic,
-          what_happened: what,
-          why: input.why.trim().slice(0, 600),
-          fix: input.fix.trim().slice(0, 600),
-        })
-        .select('*')
-        .single();
-
-      if (error) {
-        showToast({ message: `Error log failed: ${error.message}`, variant: 'error' });
-        return null;
-      }
-      const saved = data as ErrorLogEntry;
-      setErrorLogs((prev) => [saved, ...prev]);
-      showToast({ message: 'Logged mistake for future review', variant: 'success' });
-      return saved;
-    },
-    [userId, todayStr, showToast],
-  );
-
-  const markErrorReviewed = useCallback(
-    async (entry: ErrorLogEntry) => {
-      const nextCount = (entry.reviewed_count || 0) + 1;
-      const nowIso = new Date().toISOString();
-      setErrorLogs((prev) =>
-        prev.map((e) =>
-          e.id === entry.id ? { ...e, reviewed_count: nextCount, last_reviewed_at: nowIso } : e,
-        ),
-      );
-      await supabase
-        .from('error_logs')
-        .update({ reviewed_count: nextCount, last_reviewed_at: nowIso })
-        .eq('id', entry.id);
-    },
-    [],
-  );
-
-  const saveTeachSession = useCallback(
-    async (params: { topic: string; notes: string; audioBlob?: Blob | null }) => {
-      if (!userId) return null;
-      const topic = params.topic.trim().slice(0, 140) || 'Weekly concept explanation';
-      let audioPath: string | null = null;
-
-      if (params.audioBlob && params.audioBlob.size > 0) {
-        const ext = params.audioBlob.type.includes('mp4') ? 'm4a' : 'webm';
-        const path = `${userId}/${weekStartStr}-${Date.now()}.${ext}`;
-        const { error: uploadErr } = await supabase.storage
-          .from('teach-audio')
-          .upload(path, params.audioBlob, { contentType: params.audioBlob.type || 'audio/webm' });
-
-        if (uploadErr) {
-          showToast({
-            message: `Audio upload failed (${uploadErr.message}); saving notes only.`,
-            variant: 'error',
-          });
-        } else {
-          audioPath = path;
-        }
-      }
-
-      const { data, error } = await supabase
-        .from('teach_sessions')
-        .insert({
-          week_start: weekStartStr,
-          topic,
-          notes: params.notes.trim().slice(0, 2000),
-          audio_path: audioPath,
-        })
-        .select('*')
-        .single();
-
-      if (error) {
-        showToast({ message: `Teach session save failed: ${error.message}`, variant: 'error' });
-        return null;
-      }
-      const saved = data as TeachSession;
-      setTeachSessions((prev) => [saved, ...prev]);
-      showToast({ message: 'Teach-out-loud session saved', variant: 'success' });
-      return saved;
-    },
-    [userId, weekStartStr, showToast],
-  );
-
-  const getTeachAudioSignedUrl = useCallback(async (audioPath: string) => {
-    const { data, error } = await supabase.storage
-      .from('teach-audio')
-      .createSignedUrl(audioPath, 300);
-    if (error || !data?.signedUrl) return null;
-    return data.signedUrl;
-  }, []);
-
   const setSkillLevel = useCallback(
     async (skillName: string, level: SkillLevel) => {
       if (!userId) return;
@@ -403,20 +289,13 @@ export function useLearningLab(userId: string | undefined, showToast: ShowToastF
     cards,
     dueCards,
     reviews,
-    calibration,
     learningLogs,
-    errorLogs,
-    teachSessions,
     skills,
     createDeck,
     createCard,
     deleteCard,
     reviewCard,
     addLearningLog,
-    addErrorLog,
-    markErrorReviewed,
-    saveTeachSession,
-    getTeachAudioSignedUrl,
     setSkillLevel,
   };
 }

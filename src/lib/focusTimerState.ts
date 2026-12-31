@@ -1,4 +1,3 @@
-import type { EffortBucket } from './executionPlan';
 import { formatLocalDate } from './dates';
 
 export type TimerPreset = '12/3' | '25/5' | '50/10' | 'custom';
@@ -44,7 +43,6 @@ export interface PersistedTimerState {
   pausesCount: number;
   distractionsCount: number;
   linkedTaskId: string;
-  effortBucket: EffortBucket;
   loggedCycleId: string | null;
   activeCycleId: string | null;
   swRunning: boolean;
@@ -180,7 +178,6 @@ export function getDefaultPersistedTimerState(): PersistedTimerState {
     pausesCount: 0,
     distractionsCount: 0,
     linkedTaskId: '',
-    effortBucket: 'building',
     loggedCycleId: null,
     activeCycleId: null,
     swRunning: false,
@@ -254,10 +251,6 @@ export function sanitizePersistedTimerState(rawInput: unknown): PersistedTimerSt
         ? Math.floor(parsed.distractionsCount)
         : 0,
     linkedTaskId: typeof parsed.linkedTaskId === 'string' ? parsed.linkedTaskId : '',
-    effortBucket:
-      parsed.effortBucket === 'fundamentals' || parsed.effortBucket === 'exploration'
-        ? parsed.effortBucket
-        : 'building',
     loggedCycleId: typeof parsed.loggedCycleId === 'string' ? parsed.loggedCycleId : null,
     activeCycleId: typeof parsed.activeCycleId === 'string' ? parsed.activeCycleId : null,
     swRunning: Boolean(parsed.swRunning && typeof parsed.swStartAtMs === 'number' && parsed.swStartAtMs > 0),

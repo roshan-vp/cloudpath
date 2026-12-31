@@ -36,12 +36,6 @@ export interface Checkin {
   tomorrow_action: string;
 }
 
-export interface DailyChecklistItem {
-  date: string;
-  item_index: number;
-  done: boolean;
-}
-
 export interface FocusSession {
   id: string;
   started_at: string;
@@ -55,22 +49,6 @@ export interface WeeklyReview {
   id: string;
   week_start: string;
   content: string;
-}
-
-export interface Milestone {
-  id: string;
-  quarter: 'Q1' | 'Q2' | 'Q3' | 'Q4';
-  title: string;
-  done: boolean;
-  position: number;
-}
-
-export interface Deadline {
-  id: string;
-  title: string;
-  target_at: string;
-  category: string;
-  whatsapp_notified_stages?: string[];
 }
 
 export interface Deck {
@@ -108,27 +86,6 @@ export interface LearningLogEntry {
   topic: string;
   recall_text: string;
   focus_session_id: string | null;
-  created_at: string;
-}
-
-export interface ErrorLogEntry {
-  id: string;
-  date: string;
-  topic: string;
-  what_happened: string;
-  why: string;
-  fix: string;
-  reviewed_count: number;
-  last_reviewed_at: string | null;
-  created_at: string;
-}
-
-export interface TeachSession {
-  id: string;
-  week_start: string;
-  topic: string;
-  notes: string;
-  audio_path: string | null;
   created_at: string;
 }
 

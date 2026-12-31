@@ -1,15 +1,11 @@
 import { useEffect, useState } from 'react';
 import { LogOut, Moon, Quote, Settings, Sun } from 'lucide-react';
-import type { CreateTaskInput } from '../hooks/useTasks';
-import type { DeadlineTaskLinks } from '../lib/deadlineLinks';
-import type { DirectionTrack } from '../lib/executionPlan';
 import {
   fetchMultiTopicOnlineQuotes,
   OFFLINE_FALLBACK_QUOTES,
   type HeroQuote,
 } from '../lib/heroQuotes';
-import type { Deadline, SkillMastery, Task } from '../types';
-import { LiveClockDeadlines } from './LiveClockDeadlines';
+import type { SkillMastery } from '../types';
 import { GlidingTabs } from './MotionPrimitives';
 
 export type ActiveTab = 'today' | 'learning' | 'review';
@@ -20,21 +16,10 @@ interface HeroHeaderProps {
   onSelectTab: (tab: ActiveTab) => void;
   identityStatement: string;
   skills: SkillMastery[];
-  deadlines: Deadline[];
-  tasks?: Task[];
-  todayStr?: string;
-  deadlineTaskLinks?: DeadlineTaskLinks;
-  direction?: DirectionTrack;
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
   onOpenSettings: () => void;
   onSignOut: () => void;
-  onAddDeadline: (title: string, targetAtIso: string, category?: string) => Promise<Deadline | null>;
-  onDeleteDeadline: (id: string) => Promise<void>;
-  onLinkDeadlineToTask?: (deadlineId: string, taskId: string) => void;
-  onUnlinkDeadline?: (deadlineId: string) => void;
-  onSyncTaskDueDate?: (taskId: string, dueDate: string) => Promise<unknown>;
-  onCreateTaskFromDeadline?: (input: CreateTaskInput) => Promise<Task | null>;
 }
 
 const TABS: Array<{ id: ActiveTab; label: string }> = [
@@ -43,31 +28,21 @@ const TABS: Array<{ id: ActiveTab; label: string }> = [
   { id: 'review', label: 'Review & Stats' },
 ];
 
+const FALLBACK_SKILLS = ['Cloud & DevOps', 'Linux & Networking', 'Python & Scripting'];
+
 export function HeroHeader({
   activeTab,
   onSelectTab,
   identityStatement,
   skills,
-  deadlines,
-  tasks,
-  todayStr,
-  deadlineTaskLinks,
-  direction,
   theme,
   onToggleTheme,
   onOpenSettings,
   onSignOut,
-  onAddDeadline,
-  onDeleteDeadline,
-  onLinkDeadlineToTask,
-  onUnlinkDeadline,
-  onSyncTaskDueDate,
-  onCreateTaskFromDeadline,
 }: HeroHeaderProps) {
   const [quotes, setQuotes] = useState<HeroQuote[]>(OFFLINE_FALLBACK_QUOTES);
   const [quoteIdx, setQuoteIdx] = useState<number>(0);
 
-  // Fetch fresh multi-topic online quotes on mount and refresh pool when cycling near end
   useEffect(() => {
     let active = true;
     void fetchMultiTopicOnlineQuotes().then((onlineQuotes) => {
@@ -80,7 +55,6 @@ export function HeroHeader({
     };
   }, []);
 
-  // Rotate hero quote quietly every 30s without displaying countdown metadata
   useEffect(() => {
     if (quotes.length <= 1) return;
     const id = window.setInterval(() => {
@@ -100,20 +74,7 @@ export function HeroHeader({
   }, [quotes.length]);
 
   const activeQuote = quotes[quoteIdx % quotes.length] ?? OFFLINE_FALLBACK_QUOTES[0];
-  const activeDirection = direction ?? {
-    primary: 'Cloud & DevOps',
-    secondary: 'Linux & Networking',
-    supporting: 'Python & Scripting',
-    activeProject: '',
-  };
-  const tickerItems =
-    skills.length > 0
-      ? skills.map((s) => s.skill)
-      : [
-          activeDirection.primary,
-          activeDirection.secondary,
-          activeDirection.supporting,
-        ];
+  const tickerItems = skills.length > 0 ? skills.map((s) => s.skill) : FALLBACK_SKILLS;
 
   return (
     <>
@@ -126,27 +87,12 @@ export function HeroHeader({
               </svg>
               Cloudpath
             </div>
-            <span className="hidden md:inline-block text-xs text-white/90 truncate max-w-xs border-l border-white/25 pl-3">
+            <span className="hidden md:inline-block text-xs text-white/90 truncate max-w-md border-l border-white/25 pl-3">
               {identityStatement}
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
-            <LiveClockDeadlines
-              deadlines={deadlines}
-              tasks={tasks}
-              todayStr={todayStr}
-              deadlineTaskLinks={deadlineTaskLinks}
-              onAddDeadline={onAddDeadline}
-              onDeleteDeadline={onDeleteDeadline}
-              onLinkDeadlineToTask={onLinkDeadlineToTask}
-              onUnlinkDeadline={onUnlinkDeadline}
-              onSyncTaskDueDate={onSyncTaskDueDate}
-              onCreateTaskFromDeadline={onCreateTaskFromDeadline}
-              onOpenTasksTab={() => onSelectTab('today')}
-              onOpenSettings={onOpenSettings}
-            />
-
+          <div className="flex items-center justify-end gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={onToggleTheme}
