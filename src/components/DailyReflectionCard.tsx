@@ -408,20 +408,17 @@ export function DailyReflectionCard({
                     key={q.key}
                     className="block rounded-2xl bg-[var(--bg)] border border-[var(--line)] p-3.5 space-y-1.5 focus-within:border-[#0a63e8] transition-colors"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="mono-label text-[10px] text-[var(--mut)]">
-                        0{q.number}
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="text-sm font-medium text-[var(--ink)] leading-snug">
+                        {q.number}. {q.prompt}
                       </span>
                       {draft[q.key].trim() && (
                         <CheckCircle2
-                          className="w-3.5 h-3.5 text-emerald-500 shrink-0"
+                          className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5"
                           aria-hidden="true"
                         />
                       )}
                     </div>
-                    <span className="block text-sm font-medium text-[var(--ink)] leading-snug">
-                      {q.number}. {q.prompt}
-                    </span>
                     <textarea
                       rows={2}
                       value={draft[q.key]}
@@ -466,20 +463,17 @@ export function DailyReflectionCard({
                     key={q.key}
                     className="block rounded-2xl bg-[var(--bg)] border border-[var(--line)] p-3.5 space-y-1.5 focus-within:border-[#0a63e8] transition-colors"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="mono-label text-[10px] text-[var(--mut)]">
-                        0{q.number}
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="text-sm font-medium text-[var(--ink)] leading-snug">
+                        {q.number}. {q.prompt}
                       </span>
                       {draft[q.key].trim() && (
                         <CheckCircle2
-                          className="w-3.5 h-3.5 text-emerald-500 shrink-0"
+                          className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5"
                           aria-hidden="true"
                         />
                       )}
                     </div>
-                    <span className="block text-sm font-medium text-[var(--ink)] leading-snug">
-                      {q.number}. {q.prompt}
-                    </span>
                     <textarea
                       rows={3}
                       value={draft[q.key]}
