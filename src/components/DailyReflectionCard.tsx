@@ -229,10 +229,10 @@ export function DailyReflectionCard({
           </div>
           <h3 className="font-medium text-lg sm:text-xl tracking-tight">
             {mode === 'morning'
-              ? 'Morning Clarity · Prime your day after waking up'
+              ? 'Morning Protocol · Affect Labeling & MCII'
               : mode === 'evening'
-                ? 'End-of-Day Review · Distill lessons & tomorrow’s shift'
-                : 'Full Daily Loop · Morning Intention & Evening Review'}
+                ? 'End-of-Day Protocol · Retrieval & Cognitive Offload'
+                : 'Daily Behavioral Loop · Morning MCII & Evening Retrieval'}
           </h3>
         </div>
 
@@ -459,7 +459,7 @@ export function DailyReflectionCard({
               {mode === 'evening' && draft.morning_priority.trim().length > 0 && (
                 <div className="rounded-2xl bg-[var(--bg)] border border-dashed border-[var(--line)] px-3.5 py-2.5 text-xs">
                   <span className="mono-label text-[10px] text-[#f59e0b] block mb-0.5">
-                    This Morning’s #1 Win & Identity Action
+                    This Morning’s Outcome &amp; Internal Obstacle
                   </span>
                   <p className="text-[var(--ink)] leading-snug">{draft.morning_priority}</p>
                 </div>
