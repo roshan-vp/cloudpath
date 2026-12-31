@@ -1,18 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { addDaysStr, formatLocalDate, getWeekStartStr } from '../lib/dates';
+import { DEFAULT_IDENTITY_STATEMENT, normalizeIdentityStatement } from '../lib/profileDefaults';
 import { supabase } from '../lib/supabase';
-import {
-  DEFAULT_BOT_PROFILE,
-  DEFAULT_CHECKLIST_ITEMS,
-  normalizeBotProfile,
-} from '../lib/profileDefaults';
-import type { BotProfile, ToastItem, UserSettings } from '../types';
+import type { ToastItem, UserSettings } from '../types';
 
 type ShowToastFn = (toast: Omit<ToastItem, 'id'>, durationMs?: number) => string;
 
 const DEFAULT_SETTINGS: UserSettings = {
-  bot_profile: DEFAULT_BOT_PROFILE,
-  daily_checklist_items: DEFAULT_CHECKLIST_ITEMS,
+  identity_statement: DEFAULT_IDENTITY_STATEMENT,
   include_private_in_exports: false,
   streak_shields_used: [],
   whatsapp_alerts_enabled: false,
@@ -48,17 +43,10 @@ export function useUserSettings(userId: string | undefined, showToast: ShowToast
 
       setSchemaReady(true);
       if (data) {
-        const rawChecklist = Array.isArray(data.daily_checklist_items)
-          ? (data.daily_checklist_items as unknown[])
-              .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
-              .map((v) => v.trim())
-          : [];
-
+        const rawBot = data.bot_profile as { identityStatement?: unknown } | null | undefined;
         setSettings({
           user_id: data.user_id as string,
-          bot_profile: normalizeBotProfile(data.bot_profile as Partial<BotProfile>),
-          daily_checklist_items:
-            rawChecklist.length > 0 ? rawChecklist : DEFAULT_CHECKLIST_ITEMS,
+          identity_statement: normalizeIdentityStatement(rawBot?.identityStatement),
           include_private_in_exports: Boolean(data.include_private_in_exports),
           streak_shields_used: Array.isArray(data.streak_shields_used)
             ? (data.streak_shields_used as string[])
@@ -84,13 +72,10 @@ export function useUserSettings(userId: string | undefined, showToast: ShowToast
       const next: UserSettings = {
         ...settings,
         ...patch,
-        bot_profile: patch.bot_profile
-          ? normalizeBotProfile(patch.bot_profile)
-          : settings.bot_profile,
-        daily_checklist_items:
-          patch.daily_checklist_items && patch.daily_checklist_items.length > 0
-            ? patch.daily_checklist_items.map((s) => s.trim()).filter(Boolean)
-            : settings.daily_checklist_items,
+        identity_statement:
+          patch.identity_statement !== undefined
+            ? normalizeIdentityStatement(patch.identity_statement)
+            : settings.identity_statement,
       };
 
       const prev = settings;
@@ -98,8 +83,7 @@ export function useUserSettings(userId: string | undefined, showToast: ShowToast
 
       const basePayload = {
         user_id: userId,
-        bot_profile: next.bot_profile,
-        daily_checklist_items: next.daily_checklist_items,
+        bot_profile: { identityStatement: next.identity_statement },
         include_private_in_exports: next.include_private_in_exports,
         streak_shields_used: next.streak_shields_used,
         updated_at: new Date().toISOString(),
@@ -128,7 +112,7 @@ export function useUserSettings(userId: string | undefined, showToast: ShowToast
         if (!error) {
           showToast({
             message:
-              'Profile saved, but run the WhatsApp SQL migration in Supabase to store phone & CallMeBot key.',
+              'Settings saved, but run the WhatsApp SQL migration in Supabase to store phone & CallMeBot key.',
             variant: 'info',
           });
           return true;
@@ -158,7 +142,7 @@ export function useUserSettings(userId: string | undefined, showToast: ShowToast
       );
       if (alreadyThisWeek) {
         showToast({
-          message: 'Weekly streak shield already used this week (resets Monday).',
+          message: 'Weekly streak shield already used this week (Mon–Sun).',
           variant: 'info',
         });
         return false;
@@ -178,24 +162,14 @@ export function useUserSettings(userId: string | undefined, showToast: ShowToast
     [userId, settings.streak_shields_used, saveSettings, showToast],
   );
 
-  const checklistItems = useMemo(
-    () =>
-      settings.daily_checklist_items.length > 0
-        ? settings.daily_checklist_items
-        : DEFAULT_CHECKLIST_ITEMS,
-    [settings.daily_checklist_items],
-  );
-
   return {
     loading,
     schemaReady,
     settings,
-    botProfile: settings.bot_profile,
-    checklistItems,
+    identityStatement: settings.identity_statement,
     includePrivateInExports: settings.include_private_in_exports,
     streakShieldsUsed: settings.streak_shields_used,
     saveSettings,
     activateWeeklyShield,
-    reloadSettings: loadSettings,
   };
 }

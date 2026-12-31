@@ -73,58 +73,6 @@ export interface Deadline {
   whatsapp_notified_stages?: string[];
 }
 
-export type CoachMode = 'coach' | 'mentor' | 'interview';
-
-export type ProposedAction =
-  | {
-      id: string;
-      type: 'create_task';
-      title: string;
-      priority: TaskPriority;
-      category: string;
-      due_date: string | null;
-    }
-  | {
-      id: string;
-      type: 'create_card';
-      front: string;
-      back: string;
-      tags: string[];
-    }
-  | {
-      id: string;
-      type: 'create_error_log';
-      topic: string;
-      what_happened: string;
-      why: string;
-      fix: string;
-    }
-  | {
-      id: string;
-      type: 'set_tomorrow_action';
-      action: string;
-    };
-
-export interface CoachMessage {
-  id: string;
-  session_id: string;
-  role: 'user' | 'assistant';
-  mode: CoachMode;
-  content: string;
-  proposed_actions: ProposedAction[];
-  provider?: string | null;
-  used_backup?: boolean;
-  created_at: string;
-}
-
-export interface DailyBriefing {
-  id: string;
-  date: string;
-  content: string;
-  provider?: string | null;
-  created_at: string;
-}
-
 export interface Deck {
   id: string;
   title: string;
@@ -201,28 +149,28 @@ export interface ToastItem {
   onAction?: () => void;
 }
 
-export interface BotProfile {
-  currentStage: string;
-  learningSources: string;
-  learningMethod: string;
-  coreWhy: string;
-  activeProjects: string;
-  goals: string;
-  flaws: string;
-  motivation: string;
-  whatToDo: string;
-  philosophy: string;
-  identityStatement: string;
-}
-
 export interface UserSettings {
   user_id?: string;
-  bot_profile: BotProfile;
-  daily_checklist_items: string[];
+  identity_statement: string;
   include_private_in_exports: boolean;
   streak_shields_used: string[];
   whatsapp_alerts_enabled: boolean;
   whatsapp_phone: string;
   whatsapp_apikey: string;
   updated_at?: string;
+}
+
+export interface DailyReflection {
+  id: string;
+  user_id?: string;
+  date: string;
+  morning_grounding: string;
+  morning_priority: string;
+  morning_guardrail: string;
+  evening_learned: string;
+  evening_disagreed: string;
+  evening_life_link: string;
+  evening_differently: string;
+  updated_at: string;
+  created_at?: string;
 }

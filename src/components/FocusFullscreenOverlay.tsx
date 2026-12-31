@@ -50,7 +50,6 @@ interface FocusFullscreenOverlayProps {
   secondsLeft: number;
   elapsedMs?: number;
   stopwatchText?: string;
-  todayFocusSeconds?: number;
   savingSw?: boolean;
   linkedTask: Task | null;
   activeQuote: FocusQuote;
@@ -80,9 +79,6 @@ interface FocusFullscreenOverlayProps {
 
 const OUTER_RADIUS = 142;
 const OUTER_CIRCUMFERENCE = 2 * Math.PI * OUTER_RADIUS;
-const INNER_RADIUS = 124;
-const INNER_CIRCUMFERENCE = 2 * Math.PI * INNER_RADIUS;
-const DAILY_STREAK_GOAL_SECONDS = 7200; // 2 hours
 const TICK_COUNT = 60;
 const TICKS = Array.from({ length: TICK_COUNT }, (_, idx) => idx);
 
@@ -107,7 +103,6 @@ export function FocusFullscreenOverlay({
   secondsLeft,
   elapsedMs = 0,
   stopwatchText = '00:00.0',
-  todayFocusSeconds = 0,
   savingSw = false,
   linkedTask,
   activeQuote,
@@ -161,12 +156,6 @@ export function FocusFullscreenOverlay({
         : 'rgba(214, 255, 77, 0.22)';
 
   const outerOffset = OUTER_CIRCUMFERENCE * (1 - metrics.fraction);
-  const dailyStreakFraction = Math.max(
-    0,
-    Math.min(1, todayFocusSeconds / DAILY_STREAK_GOAL_SECONDS),
-  );
-  const innerOffset = INNER_CIRCUMFERENCE * (1 - dailyStreakFraction);
-  const todayMinutes = Math.floor(todayFocusSeconds / 60);
   const endsAtText =
     !isStopwatch && timerState.timerRunning ? formatEndClockTime(timerState.endAtMs) : '';
 
@@ -558,29 +547,6 @@ export function FocusFullscreenOverlay({
               })}
             </g>
 
-            {/* Concentric Inner 2h Daily Streak Halo */}
-            <circle
-              cx="180"
-              cy="180"
-              r={INNER_RADIUS}
-              fill="none"
-              stroke="rgba(255,255,255,0.06)"
-              strokeWidth="3"
-            />
-            <circle
-              cx="180"
-              cy="180"
-              r={INNER_RADIUS}
-              fill="none"
-              stroke={dailyStreakFraction >= 1 ? '#d6ff4d' : 'rgba(214,255,77,0.38)'}
-              strokeWidth="3"
-              strokeLinecap="round"
-              strokeDasharray={INNER_CIRCUMFERENCE}
-              strokeDashoffset={innerOffset}
-              transform="rotate(-90 180 180)"
-              style={{ transition: 'stroke-dashoffset 500ms ease-out' }}
-            />
-
             {/* Main Luminous Progress Ring */}
             <circle
               cx="180"
@@ -673,19 +639,15 @@ export function FocusFullscreenOverlay({
               </div>
             )}
 
-            <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5 mono-label text-[10px] text-white/55">
-              {endsAtText ? (
-                <span>Ends at {endsAtText}</span>
-              ) : (
-                <span>{todayMinutes}/120m daily streak</span>
-              )}
-              {linkedTask && (
-                <>
-                  <span>·</span>
+            {(endsAtText || linkedTask) && (
+              <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5 mono-label text-[10px] text-white/55">
+                {endsAtText && <span>Ends at {endsAtText}</span>}
+                {endsAtText && linkedTask && <span>·</span>}
+                {linkedTask && (
                   <span className="text-white/80 max-w-[150px] truncate">{linkedTask.title}</span>
-                </>
-              )}
-            </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
@@ -944,7 +906,7 @@ export function FocusFullscreenOverlay({
           <div className="flex items-center justify-between gap-2">
             <span className="mono-label text-[11px] text-white/75 inline-flex items-center gap-1.5">
               {isBreak ? <Coffee className="w-3.5 h-3.5 text-[#5bc5ff]" /> : <NotebookPen className="w-3.5 h-3.5 text-[#d6ff4d]" />}
-              Distraction & Task Pad · {todayMinutes}/120m
+              Distraction & Task Pad
             </span>
             <button
               type="button"

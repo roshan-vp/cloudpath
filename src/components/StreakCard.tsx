@@ -3,7 +3,60 @@ import {
   type StreakStats,
   type WeeklyFreezeThresholdHours,
 } from '../lib/streaks';
-import { StreakFlameSvg } from './StreakCelebrationModal';
+
+function StreakFlameSvg({
+  ignited,
+  className = 'w-20 h-24',
+}: {
+  ignited: boolean;
+  className?: string;
+}) {
+  if (!ignited) {
+    return (
+      <svg viewBox="0 0 80 96" className={className} aria-hidden="true">
+        <path
+          d="M42 10c2 14-12 22-14 35-1 7 2 14 7 19-9-2-17-10-18-21-5 7-7 15-5 24 3 13 15 22 29 22 15 0 27-11 27-27 0-17-11-31-26-52z"
+          fill="#475569"
+          opacity="0.72"
+        />
+        <path
+          d="M42 46c6 8 9 15 7 23-2 7-7 11-12 11s-10-4-11-10c-1-7 4-14 16-24z"
+          fill="#94a3b8"
+          opacity="0.45"
+        />
+      </svg>
+    );
+  }
+
+  return (
+    <svg viewBox="0 0 80 96" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id="cpFlameOuter" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#d6ff4d" />
+          <stop offset="55%" stopColor="#fbbf24" />
+          <stop offset="100%" stopColor="#f97316" />
+        </linearGradient>
+        <linearGradient id="cpFlameInner" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#ffedd5" />
+          <stop offset="45%" stopColor="#fb923c" />
+          <stop offset="100%" stopColor="#ea580c" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M41 6c4 16-14 25-15 41-1 6 1 11 4 15-6-3-10-9-11-17-6 7-9 16-7 26 3 14 15 22 29 22 16 0 28-12 28-29 0-18-11-34-28-58z"
+        fill="url(#cpFlameOuter)"
+      />
+      <path
+        d="M41 28c6 12-5 20-5 31 0 7 4 13 9 16-10 3-19-4-20-14-1-10 6-20 16-33z"
+        fill="url(#cpFlameInner)"
+      />
+      <path
+        d="M41 53c5 6 7 12 5 18-1 5-5 8-9 8s-8-3-9-8c-1-6 4-11 13-18z"
+        fill="#fffbeb"
+      />
+    </svg>
+  );
+}
 
 interface StreakCardProps {
   stats: StreakStats;

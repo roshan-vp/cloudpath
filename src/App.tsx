@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CoachDrawer } from './components/CoachDrawer';
-import { DailyBriefingCard } from './components/DailyBriefingCard';
+import { DailyReflectionCard } from './components/DailyReflectionCard';
 import { DoThisNowCard } from './components/DoThisNowCard';
 import { FocusFullscreenOverlay } from './components/FocusFullscreenOverlay';
 import { FocusMiniPlayer } from './components/FocusMiniPlayer';
@@ -12,12 +11,11 @@ import { LoginPage } from './components/LoginPage';
 import { AppBootSkeleton } from './components/MotionPrimitives';
 import { SettingsModal } from './components/SettingsModal';
 import { StreakCard } from './components/StreakCard';
-import { StreakCelebrationModal } from './components/StreakCelebrationModal';
 import { TasksBoard } from './components/TasksBoard';
 import { ToastContainer } from './components/ToastContainer';
 import { WeeklyReviewSection } from './components/WeeklyReviewSection';
 import { useAuth } from './hooks/useAuth';
-import { useCoach } from './hooks/useCoach';
+import { useDailyReflections } from './hooks/useDailyReflections';
 import { useFocusEngine } from './hooks/useFocusEngine';
 import { useLearningLab } from './hooks/useLearningLab';
 import { useTasks } from './hooks/useTasks';
@@ -25,7 +23,6 @@ import { useTheme } from './hooks/useTheme';
 import { useToast } from './hooks/useToast';
 import { useTracker } from './hooks/useTracker';
 import { useUserSettings } from './hooks/useUserSettings';
-import { buildBotContextSnapshot } from './lib/botContext';
 import { formatLocalDate } from './lib/dates';
 import {
   buildTaskDeadlineDefault,
@@ -48,10 +45,14 @@ import {
   saveFreezeThresholdHours,
   type WeeklyFreezeThresholdHours,
 } from './lib/streaks';
-import { isStreakSoundMuted, setStreakSoundMuted } from './lib/streakSound';
+import {
+  isStreakSoundMuted,
+  playStreakCelebrationSound,
+  setStreakSoundMuted,
+} from './lib/streakSound';
 import type { ConfidenceLevel, ReviewRating } from './lib/sm2';
 import { exportBackupJson, exportTasksCsv } from './lib/exportData';
-import type { CoachMode, Flashcard, ProposedAction, Task } from './types';
+import type { Flashcard, Task } from './types';
 
 export default function App() {
   const { user, loading: authLoading, submitting, authError, signIn, signOut } = useAuth();
@@ -59,7 +60,6 @@ export default function App() {
   const { toasts, showToast, dismissToast } = useToast();
 
   const [activeTab, setActiveTab] = useState<AppTab>('today');
-  const [coachOpen, setCoachOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [recallPromptTask, setRecallPromptTask] = useState<string | null>(null);
   const [quickRecallText, setQuickRecallText] = useState('');
@@ -69,7 +69,6 @@ export default function App() {
   const [freezeThresholdHours, setFreezeThresholdHours] = useState<WeeklyFreezeThresholdHours>(() =>
     loadFreezeThresholdHours(),
   );
-  const [celebrationVariant, setCelebrationVariant] = useState<'ignite' | 'freeze' | null>(null);
   const [soundMuted, setSoundMuted] = useState<boolean>(() => isStreakSoundMuted());
   const [autoFreezeAttemptedDate, setAutoFreezeAttemptedDate] = useState<string>('');
   const [executionState, setExecutionState] = useState<ExecutionPlanState>(() =>
@@ -96,58 +95,15 @@ export default function App() {
     freezeThresholdHours,
   );
   const learning = useLearningLab(userId, showToast);
-  const coach = useCoach(userId, showToast, {
-    botProfile: userSettings.botProfile,
-    checklistTotalCount: userSettings.checklistItems.length,
-  });
-
-  const getBotContextPreview = useCallback(
-    (targetMode: CoachMode) =>
-      buildBotContextSnapshot({
-        mode: targetMode,
-        botProfile: userSettings.botProfile,
-        tasks: tasksApi.tasks,
-        checklist: tracker.checklist,
-        checklistTotalCount: userSettings.checklistItems.length,
-        todayCheckin: tracker.todayCheckin,
-        checkins: tracker.checkins,
-        streakStats: tracker.streakStats,
-        studyTotals: tracker.studyTotals,
-        skills: learning.skills,
-        decks: learning.decks,
-        dueCards: learning.dueCards,
-        learningLogs: learning.learningLogs,
-        errorLogs: learning.errorLogs,
-        weeklyReview: tracker.weeklyReview,
-        deadlines: tracker.deadlines,
-        coachMessages: coach.allMessages,
-        activeSessionId: coach.sessionId,
-      }),
-    [
-      userSettings.botProfile,
-      userSettings.checklistItems.length,
-      tasksApi.tasks,
-      tracker.checklist,
-      tracker.todayCheckin,
-      tracker.checkins,
-      tracker.streakStats,
-      tracker.studyTotals,
-      tracker.weeklyReview,
-      tracker.deadlines,
-      learning.skills,
-      learning.decks,
-      learning.dueCards,
-      learning.learningLogs,
-      learning.errorLogs,
-      coach.allMessages,
-      coach.sessionId,
-    ],
-  );
+  const dailyReflections = useDailyReflections(userId, showToast);
 
   const handleToggleTodayDone = useCallback(async () => {
     const nextDone = await tracker.toggleTodayDone();
-    if (nextDone) setCelebrationVariant('ignite');
-  }, [tracker]);
+    if (nextDone) {
+      playStreakCelebrationSound('ignite');
+      showToast({ message: 'Today’s streak ignited!', variant: 'success' });
+    }
+  }, [tracker, showToast]);
 
   const handleSessionComplete = useCallback(
     async (params: {
@@ -186,11 +142,12 @@ export default function App() {
         void tracker.upsertTodayCheckin({ done: true, bad_day: true });
       }
       if (saved && !wasCheckedBefore && (reached2Hours || savedViaLateNight)) {
-        setCelebrationVariant('ignite');
+        playStreakCelebrationSound('ignite');
+        showToast({ message: 'Today’s streak ignited!', variant: 'success' });
       }
       return saved;
     },
-    [tracker, updateExecutionState],
+    [tracker, updateExecutionState, showToast],
   );
 
   useEffect(() => {
@@ -204,7 +161,10 @@ export default function App() {
     }
     setAutoFreezeAttemptedDate(tracker.yesterdayStr);
     void userSettings.activateWeeklyShield(tracker.yesterdayStr).then((ok) => {
-      if (ok) setCelebrationVariant('freeze');
+      if (ok) {
+        playStreakCelebrationSound('freeze');
+        showToast({ message: 'Weekly Streak Freeze protected yesterday.', variant: 'info' });
+      }
     });
   }, [
     tracker.loading,
@@ -212,6 +172,7 @@ export default function App() {
     tracker.yesterdayStr,
     userSettings,
     autoFreezeAttemptedDate,
+    showToast,
   ]);
 
   const handleToggleTaskComplete = useCallback(
@@ -340,38 +301,6 @@ export default function App() {
     [tracker, tasksApi],
   );
 
-  const handleApproveCoachAction = useCallback(
-    async (messageId: string, action: ProposedAction) => {
-      if (action.type === 'create_task') {
-        await tasksApi.createTask({
-          title: action.title,
-          priority: action.priority,
-          category: action.category,
-          due_date: action.due_date,
-        });
-      } else if (action.type === 'create_card') {
-        await learning.createCard({
-          front: action.front,
-          back: action.back,
-          tags: action.tags,
-        });
-      } else if (action.type === 'create_error_log') {
-        await learning.addErrorLog({
-          topic: action.topic,
-          what_happened: action.what_happened,
-          why: action.why,
-          fix: action.fix,
-        });
-      } else if (action.type === 'set_tomorrow_action') {
-        await tracker.upsertTodayCheckin({ tomorrow_action: action.action });
-      }
-
-      coach.removeProposedAction(messageId, action.id);
-      showToast({ message: 'Approved and saved to Cloudpath', variant: 'success' });
-    },
-    [tasksApi, learning, tracker, coach, showToast],
-  );
-
   if (authLoading) {
     return <AppBootSkeleton />;
   }
@@ -388,10 +317,9 @@ export default function App() {
         <HeroHeader
           activeTab={activeTab}
           onSelectTab={setActiveTab}
-          botProfile={userSettings.botProfile}
+          identityStatement={userSettings.identityStatement}
           theme={theme}
           onToggleTheme={toggleTheme}
-          onOpenCoach={() => setCoachOpen(true)}
           onOpenSettings={() => setSettingsOpen(true)}
           onSignOut={signOut}
           deadlines={tracker.deadlines}
@@ -424,14 +352,6 @@ export default function App() {
                 onCompleteTask={handleToggleTaskComplete}
               />
 
-              <DailyBriefingCard
-                briefing={coach.briefing}
-                loading={coach.briefingLoading}
-                error={coach.briefingError}
-                fallbackReason={coach.fallbackReason}
-                onGenerate={coach.fetchOrGenerateBriefing}
-              />
-
               {/* Bento Grid: Streak + Merged Timer/Stopwatch */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
                 <div className="lg:col-span-6 flex">
@@ -454,7 +374,13 @@ export default function App() {
                       }
                       onUseWeeklyShield={async () => {
                         const ok = await userSettings.activateWeeklyShield(tracker.yesterdayStr);
-                        if (ok) setCelebrationVariant('freeze');
+                        if (ok) {
+                          playStreakCelebrationSound('freeze');
+                          showToast({
+                            message: 'Weekly Streak Freeze applied for yesterday.',
+                            variant: 'info',
+                          });
+                        }
                       }}
                     />
                   </div>
@@ -470,6 +396,15 @@ export default function App() {
                   </div>
                 </div>
               </div>
+
+              {/* Daily Morning & End-of-Day Reflection */}
+              <DailyReflectionCard
+                todayStr={dailyReflections.todayStr}
+                reflections={dailyReflections.reflections}
+                saving={dailyReflections.saving}
+                needsMigration={dailyReflections.needsMigration}
+                onSaveReflection={dailyReflections.saveReflection}
+              />
 
               {/* Editable To-Do List */}
               <TasksBoard
@@ -544,7 +479,7 @@ export default function App() {
               onClick={() => setSettingsOpen(true)}
               className="mono-label px-4 py-2 rounded-full border border-[var(--line)] text-[var(--ink)] hover:bg-[var(--gray)]"
             >
-              Backup & AI Privacy
+              Settings & Backup
             </button>
           </div>
           <p className="mono-label text-[11px]">
@@ -642,48 +577,11 @@ export default function App() {
         </div>
       )}
 
-      <CoachDrawer
-        open={coachOpen}
-        onClose={() => setCoachOpen(false)}
-        sessionId={coach.sessionId}
-        messages={coach.messages}
-        allMessages={coach.allMessages}
-        threads={coach.threads}
-        mode={coach.mode}
-        onModeChange={coach.setMode}
-        streaming={coach.streaming}
-        usedBackup={coach.usedBackup}
-        fallbackReason={coach.fallbackReason}
-        activeProvider={coach.activeProvider}
-        usedToday={coach.usedToday}
-        dailyLimit={coach.dailyLimit}
-        botProfile={userSettings.botProfile}
-        openTasks={tasksApi.tasks.filter((t) => t.status !== 'done')}
-        dueCardsCount={learning.dueCards.length}
-        streakCurrent={tracker.streakStats.current}
-        badDayActive={Boolean(tracker.todayCheckin?.bad_day)}
-        skills={learning.skills}
-        decks={learning.decks}
-        botContextPreview={getBotContextPreview(coach.mode)}
-        onOpenSettings={() => {
-          setCoachOpen(false);
-          setSettingsOpen(true);
-        }}
-        onSendMessage={coach.sendMessage}
-        onNewChat={coach.startNewChat}
-        onSelectSession={coach.selectSession}
-        onDeleteSession={coach.deleteSession}
-        onClearHistory={coach.clearHistory}
-        onApproveAction={handleApproveCoachAction}
-        onRejectAction={coach.removeProposedAction}
-      />
-
       <SettingsModal
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
         userEmail={user.email}
         settings={userSettings.settings}
-        getBotContextPreview={getBotContextPreview}
         onSaveSettings={userSettings.saveSettings}
         onExportTasksCsv={() => exportTasksCsv(tasksApi.tasks, todayStr)}
         onExportJson={() => {
@@ -698,17 +596,11 @@ export default function App() {
               learning_log: learning.learningLogs,
               error_logs: learning.errorLogs,
               skill_mastery: learning.skills,
+              daily_reflections: dailyReflections.reflections,
             },
             todayStr,
           );
         }}
-      />
-
-      <StreakCelebrationModal
-        open={celebrationVariant !== null}
-        variant={celebrationVariant ?? 'ignite'}
-        stats={tracker.streakStats}
-        onClose={() => setCelebrationVariant(null)}
       />
 
       <FocusFullscreenOverlay
@@ -718,7 +610,6 @@ export default function App() {
         secondsLeft={focusEngine.secondsLeft}
         elapsedMs={focusEngine.elapsedMs}
         stopwatchText={focusEngine.stopwatchText}
-        todayFocusSeconds={tracker.studyTotals.todaySeconds}
         savingSw={focusEngine.savingSw}
         linkedTask={focusEngine.linkedTask}
         activeQuote={focusEngine.activeQuote}

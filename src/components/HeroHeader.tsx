@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { LogOut, Moon, Quote, Settings, Sparkles, Sun } from 'lucide-react';
+import { LogOut, Moon, Quote, Settings, Sun } from 'lucide-react';
 import type { CreateTaskInput } from '../hooks/useTasks';
 import type { DeadlineTaskLinks } from '../lib/deadlineLinks';
 import type { DirectionTrack } from '../lib/executionPlan';
@@ -8,9 +8,9 @@ import {
   OFFLINE_FALLBACK_QUOTES,
   type HeroQuote,
 } from '../lib/heroQuotes';
-import type { BotProfile, Deadline, SkillMastery, Task } from '../types';
+import type { Deadline, SkillMastery, Task } from '../types';
 import { LiveClockDeadlines } from './LiveClockDeadlines';
-import { GlidingTabs, useMagnetic } from './MotionPrimitives';
+import { GlidingTabs } from './MotionPrimitives';
 
 export type ActiveTab = 'today' | 'learning' | 'review';
 export type AppTab = ActiveTab;
@@ -18,7 +18,7 @@ export type AppTab = ActiveTab;
 interface HeroHeaderProps {
   activeTab: ActiveTab;
   onSelectTab: (tab: ActiveTab) => void;
-  botProfile: BotProfile;
+  identityStatement: string;
   skills: SkillMastery[];
   deadlines: Deadline[];
   tasks?: Task[];
@@ -27,7 +27,6 @@ interface HeroHeaderProps {
   direction?: DirectionTrack;
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
-  onOpenCoach: () => void;
   onOpenSettings: () => void;
   onSignOut: () => void;
   onAddDeadline: (title: string, targetAtIso: string, category?: string) => Promise<Deadline | null>;
@@ -47,7 +46,7 @@ const TABS: Array<{ id: ActiveTab; label: string }> = [
 export function HeroHeader({
   activeTab,
   onSelectTab,
-  botProfile,
+  identityStatement,
   skills,
   deadlines,
   tasks,
@@ -56,7 +55,6 @@ export function HeroHeader({
   direction,
   theme,
   onToggleTheme,
-  onOpenCoach,
   onOpenSettings,
   onSignOut,
   onAddDeadline,
@@ -66,7 +64,6 @@ export function HeroHeader({
   onSyncTaskDueDate,
   onCreateTaskFromDeadline,
 }: HeroHeaderProps) {
-  const coachMagnet = useMagnetic<HTMLButtonElement>(0.26);
   const [quotes, setQuotes] = useState<HeroQuote[]>(OFFLINE_FALLBACK_QUOTES);
   const [quoteIdx, setQuoteIdx] = useState<number>(0);
 
@@ -130,7 +127,7 @@ export function HeroHeader({
               Cloudpath
             </div>
             <span className="hidden md:inline-block text-xs text-white/90 truncate max-w-xs border-l border-white/25 pl-3">
-              {botProfile.identityStatement}
+              {identityStatement}
             </span>
           </div>
 
@@ -149,18 +146,6 @@ export function HeroHeader({
               onOpenTasksTab={() => onSelectTab('today')}
               onOpenSettings={onOpenSettings}
             />
-
-            <button
-              ref={coachMagnet.ref}
-              style={coachMagnet.style}
-              {...coachMagnet.handlers}
-              type="button"
-              onClick={onOpenCoach}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#d6ff4d] text-[#0b0d12] px-3.5 py-1.5 mono-label font-semibold hover:brightness-95 transition-colors"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              Coach
-            </button>
 
             <button
               type="button"
