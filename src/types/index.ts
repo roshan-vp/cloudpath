@@ -116,18 +116,3 @@ export interface UserSettings {
   whatsapp_apikey: string;
   updated_at?: string;
 }
-
-export interface DailyReflection {
-  id: string;
-  user_id?: string;
-  date: string;
-  morning_grounding: string;
-  morning_priority: string;
-  morning_guardrail: string;
-  evening_learned: string;
-  evening_disagreed: string;
-  evening_life_link: string;
-  evening_differently: string;
-  updated_at: string;
-  created_at?: string;
-}
