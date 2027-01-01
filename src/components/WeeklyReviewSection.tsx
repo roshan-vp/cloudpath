@@ -19,6 +19,7 @@ export function WeeklyReviewSection({
   onSaveWeeklyReview,
 }: Props) {
   const [content, setContent] = useState(weeklyReview?.content ?? '');
+  const [categoryRange, setCategoryRange] = useState<'week' | 'all'>('week');
 
   useEffect(() => {
     setContent(weeklyReview?.content ?? '');
@@ -46,6 +47,22 @@ export function WeeklyReviewSection({
     );
   }, [studyTotals.byDayMinutes]);
 
+  const categoryBreakdown = useMemo(() => {
+    const source =
+      categoryRange === 'week'
+        ? studyTotals.byCategoryWeekSeconds
+        : studyTotals.byCategoryAllTimeSeconds;
+    const entries = Object.entries(source)
+      .filter(([, secs]) => secs > 0)
+      .sort((a, b) => b[1] - a[1]);
+    const total = entries.reduce((sum, [, secs]) => sum + secs, 0);
+    return entries.map(([category, seconds]) => ({
+      category,
+      seconds,
+      pct: total > 0 ? Math.round((seconds / total) * 100) : 0,
+    }));
+  }, [categoryRange, studyTotals.byCategoryWeekSeconds, studyTotals.byCategoryAllTimeSeconds]);
+
   return (
     <section className="space-y-6">
       <div className="text-center">
@@ -56,7 +73,7 @@ export function WeeklyReviewSection({
         </h2>
       </div>
 
-      {/* Combined Pomodoro + Stopwatch Study Hours + 16-Week Heatmap */}
+      {/* Combined Pomodoro + Stopwatch Study Hours + Category Split + 16-Week Heatmap */}
       <div className="rounded-[24px] p-6 bg-[var(--gray)] border border-[var(--line)] space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -90,6 +107,64 @@ export function WeeklyReviewSection({
               </small>
             </div>
           ))}
+        </div>
+
+        {/* Hours by Category */}
+        <div className="pt-2 border-t border-[var(--line)] space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="mono-label text-[var(--mut)]">Hours by Category</span>
+            <div className="inline-flex rounded-full border border-[var(--line)] bg-[var(--bg)] p-0.5 mono-label text-[10px]">
+              {(
+                [
+                  ['week', 'This Week'],
+                  ['all', 'All-Time'],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setCategoryRange(id)}
+                  className={`px-2.5 py-1 rounded-full transition ${
+                    categoryRange === id
+                      ? 'bg-[#0b0d12] text-[#d6ff4d] dark:bg-[#d6ff4d] dark:text-[#0b0d12] font-semibold'
+                      : 'text-[var(--mut)] hover:text-[var(--ink)]'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {categoryBreakdown.length === 0 ? (
+            <p className="text-xs text-[var(--mut)]">
+              No focus sessions logged {categoryRange === 'week' ? 'this week' : 'yet'}. Link a
+              task before starting your timer to track category hours.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {categoryBreakdown.map((item) => (
+                <div
+                  key={item.category}
+                  className="rounded-2xl bg-[var(--bg)] border border-[var(--line)] px-3.5 py-2.5 space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-medium truncate">{item.category}</span>
+                    <span className="font-mono text-[var(--mut)] tabular-nums shrink-0">
+                      <b className="text-[var(--ink)]">{formatStudyDuration(item.seconds)}</b> ·{' '}
+                      {item.pct}%
+                    </span>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-[var(--gray)] overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-[#2a93fb] transition-all duration-300"
+                      style={{ width: `${Math.max(4, item.pct)}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         <div>

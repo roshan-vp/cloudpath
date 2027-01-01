@@ -1,5 +1,4 @@
 import { useCallback, useState } from 'react';
-import { DailyReflectionCard } from './components/DailyReflectionCard';
 import { FocusFullscreenOverlay } from './components/FocusFullscreenOverlay';
 import { FocusMiniPlayer } from './components/FocusMiniPlayer';
 import { FocusStartConfirmModal } from './components/FocusStartConfirmModal';
@@ -13,7 +12,7 @@ import { TasksBoard } from './components/TasksBoard';
 import { ToastContainer } from './components/ToastContainer';
 import { WeeklyReviewSection } from './components/WeeklyReviewSection';
 import { useAuth } from './hooks/useAuth';
-import { useDailyReflections } from './hooks/useDailyReflections';
+import { useAmbientAudio } from './hooks/useAmbientAudio';
 import { useFocusEngine } from './hooks/useFocusEngine';
 import { useLearningLab } from './hooks/useLearningLab';
 import { useTasks } from './hooks/useTasks';
@@ -23,6 +22,10 @@ import { useTracker } from './hooks/useTracker';
 import { useUserSettings } from './hooks/useUserSettings';
 import { formatLocalDate } from './lib/dates';
 import { exportBackupJson, exportTasksCsv } from './lib/exportData';
+import {
+  loadDailyFocusTargetMinutes,
+  saveDailyFocusTargetMinutes,
+} from './lib/focusTarget';
 import type { ConfidenceLevel, ReviewRating } from './lib/sm2';
 import type { Flashcard, Task } from './types';
 
@@ -33,13 +36,15 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState<AppTab>('today');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [dailyTargetMinutes, setDailyTargetMinutes] = useState<number>(() =>
+    loadDailyFocusTargetMinutes(),
+  );
 
   const userId = user?.id;
   const userSettings = useUserSettings(userId, showToast);
   const tasksApi = useTasks(userId, showToast);
-  const tracker = useTracker(userId, showToast);
+  const tracker = useTracker(userId, showToast, tasksApi.tasks);
   const learning = useLearningLab(userId, showToast);
-  const dailyReflections = useDailyReflections(userId, showToast);
 
   const handleSessionComplete = useCallback(
     async (params: {
@@ -86,6 +91,10 @@ export default function App() {
     tasks: tasksApi.tasks,
     onSessionComplete: handleSessionComplete,
   });
+
+  const ambient = useAmbientAudio(
+    focusEngine.timerState.timerRunning || focusEngine.timerState.swRunning,
+  );
 
   const handleToggleSubtask = useCallback(
     async (task: Task, subtaskId: string) => {
@@ -146,15 +155,15 @@ export default function App() {
           {activeTab === 'today' && (
             <section className="space-y-6">
               {/* Focus Timer */}
-              <FocusTimerCard tasks={tasksApi.tasks} engine={focusEngine} />
-
-              {/* Daily Morning & End-of-Day Reflection */}
-              <DailyReflectionCard
-                todayStr={dailyReflections.todayStr}
-                reflections={dailyReflections.reflections}
-                saving={dailyReflections.saving}
-                needsMigration={dailyReflections.needsMigration}
-                onSaveReflection={dailyReflections.saveReflection}
+              <FocusTimerCard
+                tasks={tasksApi.tasks}
+                engine={focusEngine}
+                todayFocusSeconds={tracker.studyTotals.todaySeconds}
+                dailyTargetMinutes={dailyTargetMinutes}
+                onChangeDailyTargetMinutes={(mins) =>
+                  setDailyTargetMinutes(saveDailyFocusTargetMinutes(mins))
+                }
+                ambient={ambient}
               />
 
               {/* Editable To-Do List */}
@@ -240,7 +249,6 @@ export default function App() {
               cards: learning.cards,
               learning_log: learning.learningLogs,
               skill_mastery: learning.skills,
-              daily_reflections: dailyReflections.reflections,
             },
             todayStr,
           );
@@ -260,6 +268,7 @@ export default function App() {
         pipOpen={focusEngine.pipOpen}
         emergenciesRemaining={focusEngine.emergenciesRemaining}
         syncStatus={focusEngine.syncStatus}
+        ambient={ambient}
         onPauseResume={focusEngine.toggleTimer}
         onStop={focusEngine.stopTimer}
         onEmergencyExit={() => {

@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import {
+  AudioLines,
   Lock,
   Maximize2,
   PictureInPicture2,
@@ -13,12 +14,16 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { AMBIENT_PRESETS } from '../lib/ambientAudio';
+import { formatStudyDuration } from '../lib/dates';
+import { DAILY_TARGET_PRESETS } from '../lib/focusTarget';
 import {
   DAILY_EMERGENCY_LIMIT,
   isBreakPhase,
   type TimerPhase,
   type TimerPreset,
 } from '../lib/focusTimerState';
+import type { useAmbientAudio } from '../hooks/useAmbientAudio';
 import { getPhaseLabel, type useFocusEngine } from '../hooks/useFocusEngine';
 import { supportsAnyPip } from '../lib/pipMiniPlayer';
 import type { Task } from '../types';
@@ -29,9 +34,20 @@ export type { ExternalFocusTrigger } from '../hooks/useFocusEngine';
 interface FocusTimerCardProps {
   tasks: Task[];
   engine: ReturnType<typeof useFocusEngine>;
+  todayFocusSeconds?: number;
+  dailyTargetMinutes?: number;
+  onChangeDailyTargetMinutes?: (minutes: number) => void;
+  ambient?: ReturnType<typeof useAmbientAudio>;
 }
 
-export function FocusTimerCard({ tasks, engine }: FocusTimerCardProps) {
+export function FocusTimerCard({
+  tasks,
+  engine,
+  todayFocusSeconds = 0,
+  dailyTargetMinutes = 120,
+  onChangeDailyTargetMinutes,
+  ambient,
+}: FocusTimerCardProps) {
   const cardRef = useRef<HTMLDivElement | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
@@ -82,6 +98,9 @@ export function FocusTimerCard({ tasks, engine }: FocusTimerCardProps) {
           minute: '2-digit',
         })
       : '';
+
+  const targetSeconds = Math.max(15 * 60, dailyTargetMinutes * 60);
+  const targetPct = Math.min(100, Math.round((todayFocusSeconds / targetSeconds) * 100));
 
   return (
     <div
@@ -304,6 +323,81 @@ export function FocusTimerCard({ tasks, engine }: FocusTimerCardProps) {
                 {timerState.soundEnabled ? 'Sound On' : 'Muted'}
               </button>
             </div>
+
+            {onChangeDailyTargetMinutes && (
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[#0b0d12]/15">
+                <span className="mono-label text-[9px] text-[#0b0d12]/75">Daily target</span>
+                <div className="flex items-center gap-1">
+                  {DAILY_TARGET_PRESETS.map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => onChangeDailyTargetMinutes(m)}
+                      className={`px-2 py-0.5 rounded-full mono-label text-[10px] transition ${
+                        dailyTargetMinutes === m
+                          ? 'bg-[#0b0d12] text-[#d6ff4d] font-semibold'
+                          : 'bg-black/10 text-[#0b0d12]/80 hover:bg-black/15'
+                      }`}
+                    >
+                      {formatStudyDuration(m * 60)}
+                    </button>
+                  ))}
+                  <input
+                    type="number"
+                    min={15}
+                    max={720}
+                    step={15}
+                    aria-label="Custom daily target minutes"
+                    value={dailyTargetMinutes}
+                    onChange={(e) => onChangeDailyTargetMinutes(Number(e.target.value))}
+                    className="w-14 rounded-lg bg-white/75 border border-[#0b0d12]/20 px-1.5 py-0.5 text-[11px] font-mono font-semibold text-[#0b0d12]"
+                  />
+                </div>
+              </div>
+            )}
+
+            {ambient && (
+              <div className="space-y-1.5 pt-1.5 border-t border-[#0b0d12]/15">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="mono-label text-[9px] text-[#0b0d12]/75 inline-flex items-center gap-1">
+                    <AudioLines className="w-3 h-3" aria-hidden="true" />
+                    Ambient soundscape
+                  </span>
+                  <div className="flex flex-wrap gap-1">
+                    {AMBIENT_PRESETS.map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        title={preset.desc}
+                        onClick={() => ambient.setMode(preset.id)}
+                        className={`px-2 py-0.5 rounded-full mono-label text-[10px] transition ${
+                          ambient.mode === preset.id
+                            ? 'bg-[#0b0d12] text-[#d6ff4d] font-semibold'
+                            : 'bg-black/10 text-[#0b0d12]/80 hover:bg-black/15'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                {ambient.mode !== 'off' && (
+                  <div className="flex items-center gap-2">
+                    <span className="mono-label text-[9px] text-[#0b0d12]/70">Vol</span>
+                    <input
+                      type="range"
+                      min={0.05}
+                      max={1}
+                      step={0.05}
+                      aria-label="Ambient soundscape volume"
+                      value={ambient.volume}
+                      onChange={(e) => ambient.setVolume(Number(e.target.value))}
+                      className="flex-1 accent-[#0b0d12] h-1.5 cursor-pointer"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 
@@ -382,6 +476,35 @@ export function FocusTimerCard({ tasks, engine }: FocusTimerCardProps) {
             </span>
           </div>
         )}
+
+        {/* Quiet 1-line Daily Focus Target */}
+        <div className="space-y-1">
+          <div
+            className={`flex items-center justify-between text-[11px] font-mono ${
+              timerState.activeTab === 'timer' ? 'text-[#0b0d12]/80' : 'text-white/75'
+            }`}
+          >
+            <span>
+              Today: <b>{formatStudyDuration(todayFocusSeconds)}</b> /{' '}
+              {formatStudyDuration(targetSeconds)}
+            </span>
+            <span className="font-semibold tabular-nums">
+              {targetPct}%{targetPct >= 100 ? ' ✓' : ''}
+            </span>
+          </div>
+          <div
+            className={`h-1.5 rounded-full overflow-hidden ${
+              timerState.activeTab === 'timer' ? 'bg-black/15' : 'bg-white/15'
+            }`}
+          >
+            <div
+              className={`h-full rounded-full transition-all duration-300 ${
+                timerState.activeTab === 'timer' ? 'bg-[#0b0d12]' : 'bg-[#d6ff4d]'
+              }`}
+              style={{ width: `${Math.max(todayFocusSeconds > 0 ? 3 : 0, targetPct)}%` }}
+            />
+          </div>
+        </div>
       </div>
 
       {/* Bottom Controls: Task Link + Start/Reset Actions */}

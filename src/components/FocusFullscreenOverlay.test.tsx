@@ -39,6 +39,49 @@ describe('FocusFullscreenOverlay & Engine', () => {
     expect(screen.getByText(/You don't have to be great to start/)).toBeInTheDocument();
   });
 
+  it('selects Rain and 40Hz soundscapes from fullscreen header popover', () => {
+    const base = getDefaultPersistedTimerState();
+    const setMode = vi.fn();
+    render(
+      <FocusFullscreenOverlay
+        open={true}
+        timerState={{ ...base, timerRunning: true, phase: 'work' }}
+        timeText="24:52"
+        secondsLeft={1492}
+        elapsedMs={0}
+        stopwatchText="00:00.0"
+        savingSw={false}
+        linkedTask={null}
+        activeQuote={{ text: "You don't have to be great to start.", author: 'Zig Ziglar' }}
+        pipOpen={false}
+        ambient={{
+          mode: 'off',
+          volume: 0.35,
+          followTimer: true,
+          isPlaying: false,
+          setMode,
+          setVolume: vi.fn(),
+          setFollowTimer: vi.fn(),
+        }}
+        onPauseResume={vi.fn()}
+        onStop={vi.fn()}
+        onSkipBreak={vi.fn()}
+        onSelectPhase={vi.fn()}
+        onChangeLongBreakInterval={vi.fn()}
+        onMinimize={vi.fn()}
+        onCycleQuote={vi.fn()}
+        onTogglePip={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Soundscape/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Rain' }));
+    fireEvent.click(screen.getByRole('button', { name: '40Hz' }));
+
+    expect(setMode).toHaveBeenCalledWith('rain');
+    expect(setMode).toHaveBeenCalledWith('focus40');
+  });
+
   it('prompts confirmation before starting and tracks 2/day emergency exits cleanly', () => {
     const { result, rerender: rerenderHook } = renderHook(
       ({ tick }: { tick: number }) =>

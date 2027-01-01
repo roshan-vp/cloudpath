@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowLeft,
+  AudioLines,
   Check,
   CheckCircle2,
   Clock,
@@ -25,6 +26,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
+import { AMBIENT_PRESETS } from '../lib/ambientAudio';
 import type { FocusQuote } from '../lib/focusQuotes';
 import {
   canMinimizeFullscreen,
@@ -37,6 +39,7 @@ import {
   type PersistedTimerState,
   type TimerPhase,
 } from '../lib/focusTimerState';
+import type { useAmbientAudio } from '../hooks/useAmbientAudio';
 import { getPhaseAccentHex, getPhaseLabel, type TimerSyncStatus } from '../hooks/useFocusEngine';
 import { supportsAnyPip } from '../lib/pipMiniPlayer';
 import type { Task } from '../types';
@@ -55,6 +58,7 @@ interface FocusFullscreenOverlayProps {
   pipOpen: boolean;
   emergenciesRemaining?: number;
   syncStatus?: TimerSyncStatus;
+  ambient?: ReturnType<typeof useAmbientAudio>;
   onPauseResume: () => void;
   onStop: () => void;
   onEmergencyExit?: () => void;
@@ -108,6 +112,7 @@ export function FocusFullscreenOverlay({
   pipOpen,
   emergenciesRemaining = DAILY_EMERGENCY_LIMIT,
   syncStatus = 'local',
+  ambient,
   onPauseResume,
   onStop,
   onEmergencyExit,
@@ -135,6 +140,7 @@ export function FocusFullscreenOverlay({
   const [togglingSubId, setTogglingSubId] = useState<string | null>(null);
   const [hardBlockNotice, setHardBlockNotice] = useState(false);
   const [padOpen, setPadOpen] = useState(false);
+  const [soundscapeOpen, setSoundscapeOpen] = useState(false);
   const thoughtInputRef = useRef<HTMLInputElement | null>(null);
 
   const isStopwatch = timerState.activeTab === 'stopwatch';
@@ -168,6 +174,10 @@ export function FocusFullscreenOverlay({
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (soundscapeOpen) {
+          setSoundscapeOpen(false);
+          return;
+        }
         if (padOpen) {
           setPadOpen(false);
           return;
@@ -219,6 +229,7 @@ export function FocusFullscreenOverlay({
     onSwStartPause,
     onSelectPhase,
     padOpen,
+    soundscapeOpen,
   ]);
 
   useEffect(() => {
@@ -332,8 +343,8 @@ export function FocusFullscreenOverlay({
       />
 
       {/* Top Row: Corner Controls + Centered Phase Pill Bar */}
-      <header className="relative z-10 max-w-6xl w-full mx-auto flex flex-col items-center gap-3">
-        <div className="w-full flex flex-wrap items-center justify-between gap-2">
+      <header className="relative z-30 max-w-6xl w-full mx-auto flex flex-col items-center gap-3">
+        <div className="w-full flex flex-wrap items-center justify-between gap-2 relative z-30">
           <div className="flex flex-wrap items-center gap-2">
             {hardLocked ? (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-[#d6ff4d]/35 bg-[#d6ff4d]/15 px-3 py-1.5 mono-label text-[11px] font-semibold text-[#d6ff4d]">
@@ -368,7 +379,97 @@ export function FocusFullscreenOverlay({
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 relative">
+            {ambient && (
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setSoundscapeOpen((v) => !v)}
+                  title="Ambient focus soundscape"
+                  aria-expanded={soundscapeOpen}
+                  className={`rounded-full border px-3 py-1.5 mono-label text-[11px] inline-flex items-center gap-1.5 transition ${
+                    ambient.mode !== 'off'
+                      ? 'border-[#d6ff4d]/50 bg-[#d6ff4d]/15 text-[#d6ff4d]'
+                      : 'border-white/15 bg-white/[0.06] hover:bg-white/15 text-white/85'
+                  }`}
+                >
+                  <AudioLines className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>
+                    {ambient.mode === 'off'
+                      ? 'Soundscape'
+                      : AMBIENT_PRESETS.find((p) => p.id === ambient.mode)?.label ?? ambient.mode}
+                  </span>
+                </button>
+
+                {soundscapeOpen && (
+                  <div
+                    role="region"
+                    aria-label="Ambient soundscape controls"
+                    className="absolute left-0 sm:left-auto sm:right-0 mt-2 w-64 max-w-[calc(100vw-2rem)] rounded-2xl border border-white/15 bg-[#11151d]/95 backdrop-blur-xl p-3.5 shadow-2xl space-y-3 text-left z-50 cp-menu-in origin-top-right"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="mono-label text-[10px] text-white/70">
+                        Ambient Soundscape
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setSoundscapeOpen(false)}
+                        aria-label="Close soundscape menu"
+                        className="text-white/50 hover:text-white"
+                      >
+                        <X className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {AMBIENT_PRESETS.map((preset) => (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          title={preset.desc}
+                          onClick={() => ambient.setMode(preset.id)}
+                          className={`px-2 py-1.5 rounded-xl mono-label text-[10px] transition text-center ${
+                            ambient.mode === preset.id
+                              ? 'bg-[#d6ff4d] text-[#07090d] font-semibold'
+                              : 'bg-white/[0.06] text-white/80 hover:bg-white/15'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    {ambient.mode !== 'off' && (
+                      <div className="space-y-2 pt-1 border-t border-white/10">
+                        <label className="flex items-center justify-between gap-2 text-[11px] text-white/80">
+                          <span className="mono-label text-[10px]">Volume</span>
+                          <input
+                            type="range"
+                            min={0.05}
+                            max={1}
+                            step={0.05}
+                            aria-label="Fullscreen ambient volume"
+                            value={ambient.volume}
+                            onChange={(e) => ambient.setVolume(Number(e.target.value))}
+                            className="w-32 accent-[#d6ff4d] cursor-pointer"
+                          />
+                        </label>
+                        <label className="flex items-center gap-2 text-[11px] text-white/75 cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={ambient.followTimer}
+                            onChange={(e) => ambient.setFollowTimer(e.target.checked)}
+                            className="accent-[#d6ff4d]"
+                          />
+                          Auto-pause when timer stops
+                        </label>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
             {onToggleSound && (
               <button
                 type="button"

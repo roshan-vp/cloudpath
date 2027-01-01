@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { computeStudyTotals, formatLocalDate, getWeekStartStr } from '../lib/dates';
 import { supabase } from '../lib/supabase';
-import type { FocusSession, ToastItem, WeeklyReview } from '../types';
+import type { FocusSession, Task, ToastItem, WeeklyReview } from '../types';
 
 type ShowToastFn = (toast: Omit<ToastItem, 'id'>, durationMs?: number) => string;
 
-export function useTracker(userId: string | undefined, showToast: ShowToastFn) {
+export function useTracker(
+  userId: string | undefined,
+  showToast: ShowToastFn,
+  tasks: Task[] = [],
+) {
   const [focusSessions, setFocusSessions] = useState<FocusSession[]>([]);
   const [weeklyReview, setWeeklyReview] = useState<WeeklyReview | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
@@ -46,8 +50,8 @@ export function useTracker(userId: string | undefined, showToast: ShowToastFn) {
   }, [loadAll]);
 
   const studyTotals = useMemo(
-    () => computeStudyTotals(focusSessions, new Date()),
-    [focusSessions],
+    () => computeStudyTotals(focusSessions, new Date(), tasks),
+    [focusSessions, tasks],
   );
 
   const addFocusSession = useCallback(

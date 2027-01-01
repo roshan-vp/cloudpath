@@ -1,4 +1,4 @@
-import type { FocusSession } from '../types';
+import type { FocusSession, Task } from '../types';
 
 export function pad2(n: number): string {
   return n < 10 ? `0${n}` : String(n);
@@ -98,18 +98,26 @@ export interface StudyTotals {
   allTimeSeconds: number;
   todayPomodoroCount: number;
   byTaskSeconds: Record<string, number>;
+  byCategoryWeekSeconds: Record<string, number>;
+  byCategoryAllTimeSeconds: Record<string, number>;
   byDayMinutes: Record<string, number>;
 }
 
 export function computeStudyTotals(
   sessions: FocusSession[],
   now: Date = new Date(),
+  tasks: Task[] = [],
 ): StudyTotals {
   const todayStr = formatLocalDate(now);
   const weekStartStr = getWeekStartStr(now);
   const monthPrefix = todayStr.slice(0, 7);
   const lateStartMs = new Date(`${todayStr}T23:00:00`).getTime();
   const dayEndMs = new Date(`${addDaysStr(todayStr, 1)}T00:00:00`).getTime();
+
+  const taskCategoryById = new Map<string, string>();
+  for (const t of tasks) {
+    taskCategoryById.set(t.id, t.category?.trim() || 'General');
+  }
 
   let todaySeconds = 0;
   let lateNightTodaySeconds = 0;
@@ -118,6 +126,8 @@ export function computeStudyTotals(
   let allTimeSeconds = 0;
   let todayPomodoroCount = 0;
   const byTaskSeconds: Record<string, number> = {};
+  const byCategoryWeekSeconds: Record<string, number> = {};
+  const byCategoryAllTimeSeconds: Record<string, number> = {};
   const byDayMinutes: Record<string, number> = {};
 
   for (const s of sessions) {
@@ -127,6 +137,7 @@ export function computeStudyTotals(
         : (s.minutes || 0) * 60;
     const d = new Date(s.started_at);
     const dayStr = Number.isNaN(d.getTime()) ? todayStr : formatLocalDate(d);
+    const inWeek = dayStr >= weekStartStr && dayStr <= todayStr;
 
     allTimeSeconds += secs;
     if (dayStr === todayStr) {
@@ -141,7 +152,7 @@ export function computeStudyTotals(
       const overlapMs = Math.max(0, Math.min(endMs, dayEndMs) - Math.max(startMs, lateStartMs));
       lateNightTodaySeconds += Math.round(overlapMs / 1000);
     }
-    if (dayStr >= weekStartStr && dayStr <= todayStr) {
+    if (inWeek) {
       weekSeconds += secs;
     }
     if (dayStr.startsWith(monthPrefix)) {
@@ -149,6 +160,11 @@ export function computeStudyTotals(
     }
     if (s.task_id) {
       byTaskSeconds[s.task_id] = (byTaskSeconds[s.task_id] || 0) + secs;
+    }
+    const category = s.task_id ? taskCategoryById.get(s.task_id) ?? 'General' : 'Unlinked';
+    byCategoryAllTimeSeconds[category] = (byCategoryAllTimeSeconds[category] || 0) + secs;
+    if (inWeek) {
+      byCategoryWeekSeconds[category] = (byCategoryWeekSeconds[category] || 0) + secs;
     }
     byDayMinutes[dayStr] = (byDayMinutes[dayStr] || 0) + Math.round(secs / 60);
   }
@@ -161,6 +177,8 @@ export function computeStudyTotals(
     allTimeSeconds,
     todayPomodoroCount,
     byTaskSeconds,
+    byCategoryWeekSeconds,
+    byCategoryAllTimeSeconds,
     byDayMinutes,
   };
 }
