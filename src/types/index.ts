@@ -1,101 +1,69 @@
-export type TaskStatus = 'todo' | 'doing' | 'done';
-export type TaskPriority = 'low' | 'medium' | 'high';
-export type TaskFilter = 'all' | 'today' | 'upcoming' | 'overdue' | 'done';
-export type TaskSort = 'position' | 'priority' | 'due_date';
+export type NodeStatus = 'passed' | 'stuck' | 'reopened';
 
-export interface Subtask {
-  id: string;
+export type NodeVisualState = 'locked' | 'unlocked' | 'passed' | 'stuck' | 'reopened';
+
+export type ProjectTag = 'PROJECT 1' | 'PROJECT 2' | 'PROJECT 3';
+
+export interface RoadmapResource {
   title: string;
-  done: boolean;
+  url: string;
 }
 
-export interface Task {
+export interface RoadmapNode {
+  id: string;
+  phaseIndex: number;
+  title: string;
+  isExitTest: boolean;
+  projectTag?: ProjectTag;
+  whatToLearn: string[];
+  resource: RoadmapResource;
+  handsOnTask: string;
+  proofRequired: string;
+  requiresCostConfirm?: boolean;
+}
+
+export interface RoadmapPhase {
+  index: number;
+  title: string;
+  exitTestSummary: string;
+  projectTag?: ProjectTag;
+  awsCostWarning?: string;
+  nodes: RoadmapNode[];
+}
+
+export interface RoadmapData {
+  phases: RoadmapPhase[];
+}
+
+export interface RoadmapProgressRow {
+  id?: string;
+  user_id?: string;
+  node: string;
+  status: NodeStatus;
+  proof_link: string;
+  note: string;
+  date: string | null;
+  solo_verified: boolean;
+  cost_confirmed: boolean;
+  retest_passed_at?: string | null;
+  updated_at: string;
+}
+
+export type ApplicationReply =
+  | 'Waiting'
+  | 'Screen / OA'
+  | 'Interview'
+  | 'Offer'
+  | 'Rejected';
+
+export interface JobApplicationRow {
   id: string;
   user_id?: string;
-  title: string;
-  notes: string;
-  status: TaskStatus;
-  priority: TaskPriority;
-  category: string;
-  due_date: string | null;
-  position: number;
-  is_must_do: boolean;
-  recurrence?: string | null;
-  labels?: string[];
-  subtasks?: Subtask[];
-  completed_at: string | null;
-  created_at: string;
-}
-
-export interface Checkin {
-  id: string;
-  date: string;
-  done: boolean;
-  bad_day: boolean;
-  learned: string;
-  tomorrow_action: string;
-}
-
-export interface FocusSession {
-  id: string;
-  started_at: string;
-  minutes: number;
-  duration_seconds: number;
-  source: 'pomodoro' | 'stopwatch';
-  task_id: string | null;
-}
-
-export interface WeeklyReview {
-  id: string;
-  week_start: string;
-  content: string;
-}
-
-export interface Deck {
-  id: string;
-  title: string;
-  description: string;
-  created_at: string;
-}
-
-export interface Flashcard {
-  id: string;
-  deck_id: string;
-  front: string;
-  back: string;
-  tags: string[];
-  ease_factor: number;
-  interval_days: number;
-  repetitions: number;
-  next_due: string;
-  created_at: string;
-}
-
-export interface CardReview {
-  id: string;
-  card_id: string;
-  rating: 1 | 2 | 3 | 4;
-  confidence: 1 | 2 | 3;
-  reviewed_at: string;
-  next_due: string;
-}
-
-export interface LearningLogEntry {
-  id: string;
-  date: string;
-  topic: string;
-  recall_text: string;
-  focus_session_id: string | null;
-  created_at: string;
-}
-
-export type SkillLevel = 'seen' | 'practiced' | 'can_do_alone' | 'can_teach';
-
-export interface SkillMastery {
-  id: string;
-  skill: string;
-  level: SkillLevel;
-  updated_at: string;
+  company: string;
+  role: string;
+  applied_date: string;
+  reply: string;
+  created_at?: string;
 }
 
 export interface ToastItem {
@@ -104,15 +72,4 @@ export interface ToastItem {
   variant?: 'info' | 'success' | 'error';
   actionLabel?: string;
   onAction?: () => void;
-}
-
-export interface UserSettings {
-  user_id?: string;
-  identity_statement: string;
-  include_private_in_exports: boolean;
-  streak_shields_used: string[];
-  whatsapp_alerts_enabled: boolean;
-  whatsapp_phone: string;
-  whatsapp_apikey: string;
-  updated_at?: string;
 }

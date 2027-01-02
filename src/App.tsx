@@ -1,131 +1,55 @@
-import { useCallback, useState } from 'react';
-import { FocusFullscreenOverlay } from './components/FocusFullscreenOverlay';
-import { FocusMiniPlayer } from './components/FocusMiniPlayer';
-import { FocusStartConfirmModal } from './components/FocusStartConfirmModal';
-import { FocusTimerCard } from './components/FocusTimerCard';
-import { HeroHeader, type AppTab } from './components/HeroHeader';
-import { LearningLabSection } from './components/LearningLabSection';
+import { useMemo, useState } from 'react';
+import roadmapJson from './data/roadmap.json';
+import { HeroHeader, type ActiveView } from './components/HeroHeader';
+import { JobTrackSection } from './components/JobTrackSection';
 import { LoginPage } from './components/LoginPage';
 import { AppBootSkeleton } from './components/MotionPrimitives';
-import { SettingsModal } from './components/SettingsModal';
-import { TasksBoard } from './components/TasksBoard';
+import { NextTaskCard } from './components/NextTaskCard';
+import { ProofModal } from './components/ProofModal';
+import { RetestBanner } from './components/RetestBanner';
+import { StuckModal } from './components/StuckModal';
 import { ToastContainer } from './components/ToastContainer';
-import { WeeklyReviewSection } from './components/WeeklyReviewSection';
+import { VerticalRoadmap } from './components/VerticalRoadmap';
 import { useAuth } from './hooks/useAuth';
-import { useAmbientAudio } from './hooks/useAmbientAudio';
-import { useFocusEngine } from './hooks/useFocusEngine';
-import { useLearningLab } from './hooks/useLearningLab';
-import { useTasks } from './hooks/useTasks';
+import { useJobApplications } from './hooks/useJobApplications';
+import { useRoadmapProgress } from './hooks/useRoadmapProgress';
 import { useTheme } from './hooks/useTheme';
 import { useToast } from './hooks/useToast';
-import { useTracker } from './hooks/useTracker';
-import { useUserSettings } from './hooks/useUserSettings';
-import { formatLocalDate } from './lib/dates';
-import { exportBackupJson, exportTasksCsv } from './lib/exportData';
-import {
-  loadDailyFocusTargetMinutes,
-  saveDailyFocusTargetMinutes,
-} from './lib/focusTarget';
-import type { ConfidenceLevel, ReviewRating } from './lib/sm2';
-import type { Flashcard, Task } from './types';
+import { computePathState, pickDueRetestNode } from './lib/roadmapEngine';
+import type { RoadmapData, RoadmapNode, RoadmapPhase, RoadmapProgressRow } from './types';
+
+const ROADMAP = roadmapJson as RoadmapData;
 
 export default function App() {
   const { user, loading: authLoading, submitting, authError, signIn, signOut } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const { toasts, showToast, dismissToast } = useToast();
 
-  const [activeTab, setActiveTab] = useState<AppTab>('today');
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [dailyTargetMinutes, setDailyTargetMinutes] = useState<number>(() =>
-    loadDailyFocusTargetMinutes(),
-  );
+  const [activeView, setActiveView] = useState<ActiveView>('path');
+  const [proofTarget, setProofTarget] = useState<{
+    node: RoadmapNode;
+    progress: RoadmapProgressRow | null;
+  } | null>(null);
+  const [stuckTarget, setStuckTarget] = useState<{
+    phase: RoadmapPhase;
+    node: RoadmapNode;
+    progress: RoadmapProgressRow | null;
+  } | null>(null);
 
   const userId = user?.id;
-  const userSettings = useUserSettings(userId, showToast);
-  const tasksApi = useTasks(userId, showToast);
-  const tracker = useTracker(userId, showToast, tasksApi.tasks);
-  const learning = useLearningLab(userId, showToast);
+  const progressApi = useRoadmapProgress(userId, showToast);
 
-  const handleSessionComplete = useCallback(
-    async (params: {
-      minutes: number;
-      durationSeconds: number;
-      source: 'pomodoro' | 'stopwatch';
-      taskId?: string | null;
-    }) => {
-      return await tracker.addFocusSession(params);
-    },
-    [tracker],
+  const pathState = useMemo(
+    () => computePathState(ROADMAP, progressApi.rows),
+    [progressApi.rows],
   );
 
-  const handleToggleTaskComplete = useCallback(
-    async (id: string) => {
-      await tasksApi.toggleComplete(id);
-    },
-    [tasksApi],
+  const dueRetest = useMemo(
+    () => pickDueRetestNode(ROADMAP, progressApi.rows),
+    [progressApi.rows],
   );
 
-  const handleSetTaskStatus = useCallback(
-    async (id: string, status: 'todo' | 'doing' | 'done') => {
-      await tasksApi.setTaskStatus(id, status);
-    },
-    [tasksApi],
-  );
-
-  const handleReviewCard = useCallback(
-    async (card: Flashcard, rating: ReviewRating, confidence: ConfidenceLevel) => {
-      await learning.reviewCard(card, rating, confidence);
-    },
-    [learning],
-  );
-
-  const handleSaveWeeklyReview = useCallback(
-    async (content: string) => {
-      await tracker.saveWeeklyReview(content);
-    },
-    [tracker],
-  );
-
-  const focusEngine = useFocusEngine({
-    userId,
-    tasks: tasksApi.tasks,
-    onSessionComplete: handleSessionComplete,
-  });
-
-  const ambient = useAmbientAudio(
-    focusEngine.timerState.timerRunning || focusEngine.timerState.swRunning,
-  );
-
-  const handleToggleSubtask = useCallback(
-    async (task: Task, subtaskId: string) => {
-      const nextSubs = (task.subtasks ?? []).map((s) =>
-        s.id === subtaskId ? { ...s, done: !s.done } : s,
-      );
-      await tasksApi.updateTask(task.id, { subtasks: nextSubs });
-    },
-    [tasksApi],
-  );
-
-  const handleParkFocusThought = useCallback(
-    async (thought: string, linkedTask: Task | null) => {
-      if (linkedTask) {
-        const existing = linkedTask.notes?.trim() ?? '';
-        const nextNotes = existing ? `${existing}\n• ${thought}` : `• ${thought}`;
-        await tasksApi.updateTask(linkedTask.id, { notes: nextNotes });
-        showToast({
-          message: `Parked note onto "${linkedTask.title}"`,
-          variant: 'info',
-        });
-      } else {
-        await learning.addLearningLog('Parked Focus Thought', thought);
-        showToast({
-          message: 'Thought parked in Learning Lab log',
-          variant: 'info',
-        });
-      }
-    },
-    [tasksApi, learning, showToast],
-  );
+  const jobsApi = useJobApplications(userId, pathState.jobTrackUnlocked, showToast);
 
   if (authLoading) {
     return <AppBootSkeleton />;
@@ -135,197 +59,113 @@ export default function App() {
     return <LoginPage onSignIn={signIn} submitting={submitting} error={authError} />;
   }
 
-  const todayStr = formatLocalDate();
+  const currentPhase = ROADMAP.phases[pathState.currentPhaseIndex] ?? ROADMAP.phases[0];
 
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--ink)]">
-      <div className="max-w-[1180px] mx-auto px-3 sm:px-4 py-3">
+      <div className="max-w-[960px] mx-auto px-3 sm:px-4 py-3">
         <HeroHeader
-          activeTab={activeTab}
-          onSelectTab={setActiveTab}
-          identityStatement={userSettings.identityStatement}
+          activeView={activeView}
+          onSelectView={setActiveView}
+          currentPhaseIndex={currentPhase.index}
+          currentPhaseTitle={currentPhase.title}
+          jobTrackUnlocked={pathState.jobTrackUnlocked}
+          showAwsPrePhase4Reminder={pathState.showAwsPrePhase4Reminder}
           theme={theme}
           onToggleTheme={toggleTheme}
-          onOpenSettings={() => setSettingsOpen(true)}
           onSignOut={signOut}
-          skills={learning.skills}
         />
 
-        <main className="mt-5 space-y-8">
-          {activeTab === 'today' && (
-            <section className="space-y-6">
-              {/* Focus Timer */}
-              <FocusTimerCard
-                tasks={tasksApi.tasks}
-                engine={focusEngine}
-                todayFocusSeconds={tracker.studyTotals.todaySeconds}
-                dailyTargetMinutes={dailyTargetMinutes}
-                onChangeDailyTargetMinutes={(mins) =>
-                  setDailyTargetMinutes(saveDailyFocusTargetMinutes(mins))
-                }
-                ambient={ambient}
-              />
-
-              {/* Editable To-Do List */}
-              <TasksBoard
-                tasks={tasksApi.tasks}
-                loading={tasksApi.loading}
-                todayStr={tasksApi.todayStr}
-                byTaskSeconds={tracker.studyTotals.byTaskSeconds}
-                onCreateTask={tasksApi.createTask}
-                onUpdateTask={tasksApi.updateTask}
-                onToggleComplete={handleToggleTaskComplete}
-                onSetTaskStatus={handleSetTaskStatus}
-                onDeleteTask={tasksApi.deleteTask}
-                onReorderTasks={tasksApi.reorderTasks}
-                onSaveImportantPoints={learning.addLearningLog}
-                onCreateFlashcard={learning.createCard}
-              />
-            </section>
+        <main className="mt-5 space-y-6 pb-12">
+          {progressApi.needsMigration && (
+            <div className="rounded-2xl bg-[var(--gray)] border border-[var(--line)] px-4 py-3 text-xs text-[var(--mut)]">
+              Saved locally on this browser. Run{' '}
+              <code className="font-mono text-[var(--ink)]">
+                supabase/migrations/20270102_roadmap_proof.sql
+              </code>{' '}
+              in Supabase SQL Editor to persist progress across devices with RLS.
+            </div>
           )}
 
-          {activeTab === 'learning' && (
-            <LearningLabSection
-              decks={learning.decks}
-              cards={learning.cards}
-              dueCards={learning.dueCards}
-              learningLogs={learning.learningLogs}
-              skills={learning.skills}
-              onCreateDeck={learning.createDeck}
-              onCreateCard={learning.createCard}
-              onDeleteCard={learning.deleteCard}
-              onReviewCard={handleReviewCard}
-              onAddLearningLog={learning.addLearningLog}
-              onSetSkillLevel={learning.setSkillLevel}
+          {dueRetest && (
+            <RetestBanner
+              target={dueRetest}
+              saving={progressApi.saving}
+              onPass={(nodeId) => void progressApi.resolveRetest(nodeId, true)}
+              onFail={(nodeId) => void progressApi.resolveRetest(nodeId, false)}
             />
           )}
 
-          {activeTab === 'review' && (
-            <WeeklyReviewSection
-              weeklyReview={tracker.weeklyReview}
-              weekStartStr={tracker.weekStartStr}
-              studyTotals={tracker.studyTotals}
-              onSaveWeeklyReview={handleSaveWeeklyReview}
+          {activeView === 'path' ? (
+            <>
+              {pathState.nextTask ? (
+                <NextTaskCard
+                  phase={pathState.nextTask.phase}
+                  node={pathState.nextTask.node}
+                  status={pathState.nextTask.status}
+                  progress={pathState.nextTask.progress}
+                  onOpenProof={() =>
+                    setProofTarget({
+                      node: pathState.nextTask!.node,
+                      progress: pathState.nextTask!.progress,
+                    })
+                  }
+                  onOpenStuck={() =>
+                    setStuckTarget({
+                      phase: pathState.nextTask!.phase,
+                      node: pathState.nextTask!.node,
+                      progress: pathState.nextTask!.progress,
+                    })
+                  }
+                />
+              ) : (
+                <section className="rounded-[24px] p-6 bg-[#0b0d12] text-white border border-white/15 text-center space-y-2">
+                  <span className="mono-label px-3 py-1 rounded-full bg-[#d6ff4d] text-[#0b0d12] font-semibold inline-block">
+                    All Phases Passed
+                  </span>
+                  <h1 className="text-2xl font-semibold">Cloudpath Complete</h1>
+                  <p className="text-sm text-white/80">
+                    All skill nodes, projects, and exit tests have verified proof submitted.
+                  </p>
+                </section>
+              )}
+
+              <VerticalRoadmap
+                phases={pathState.phases}
+                onOpenProof={(_phase, node, progress) => setProofTarget({ node, progress })}
+                onOpenStuck={(phase, node, progress) => setStuckTarget({ phase, node, progress })}
+              />
+            </>
+          ) : (
+            <JobTrackSection
+              unlocked={pathState.jobTrackUnlocked}
+              applications={jobsApi.applications}
+              loading={jobsApi.loading}
+              needsMigration={jobsApi.needsMigration}
+              onAddApplication={jobsApi.addApplication}
+              onUpdateReply={jobsApi.updateReply}
             />
           )}
         </main>
-
-        <footer className="text-center text-[var(--mut)] py-10 space-y-2">
-          <div className="flex flex-wrap justify-center gap-2">
-            <button
-              type="button"
-              onClick={toggleTheme}
-              className="mono-label px-4 py-2 rounded-full border border-[var(--line)] text-[var(--ink)] hover:bg-[var(--gray)]"
-            >
-              Switch theme
-            </button>
-            <button
-              type="button"
-              onClick={() => setSettingsOpen(true)}
-              className="mono-label px-4 py-2 rounded-full border border-[var(--line)] text-[var(--ink)] hover:bg-[var(--gray)]"
-            >
-              Settings &amp; Backup
-            </button>
-          </div>
-          <p className="mono-label text-[11px]">
-            Cloudpath · Private Supabase Workspace with Row Level Security
-          </p>
-        </footer>
       </div>
 
-      <SettingsModal
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        userEmail={user.email}
-        settings={userSettings.settings}
-        onSaveSettings={userSettings.saveSettings}
-        onExportTasksCsv={() => exportTasksCsv(tasksApi.tasks, todayStr)}
-        onExportJson={() => {
-          exportBackupJson(
-            {
-              tasks: tasksApi.tasks,
-              focus_sessions: tracker.focusSessions,
-              decks: learning.decks,
-              cards: learning.cards,
-              learning_log: learning.learningLogs,
-              skill_mastery: learning.skills,
-            },
-            todayStr,
-          );
-        }}
+      <ProofModal
+        open={proofTarget !== null}
+        node={proofTarget?.node ?? null}
+        existingProgress={proofTarget?.progress ?? null}
+        saving={progressApi.saving}
+        onClose={() => setProofTarget(null)}
+        onSubmit={progressApi.submitProof}
       />
 
-      <FocusFullscreenOverlay
-        open={focusEngine.showFullscreen}
-        timerState={focusEngine.timerState}
-        timeText={focusEngine.timeText}
-        secondsLeft={focusEngine.secondsLeft}
-        elapsedMs={focusEngine.elapsedMs}
-        stopwatchText={focusEngine.stopwatchText}
-        savingSw={focusEngine.savingSw}
-        linkedTask={focusEngine.linkedTask}
-        activeQuote={focusEngine.activeQuote}
-        pipOpen={focusEngine.pipOpen}
-        emergenciesRemaining={focusEngine.emergenciesRemaining}
-        syncStatus={focusEngine.syncStatus}
-        ambient={ambient}
-        onPauseResume={focusEngine.toggleTimer}
-        onStop={focusEngine.stopTimer}
-        onEmergencyExit={() => {
-          const ok = focusEngine.triggerEmergencyExit();
-          if (ok) {
-            showToast({
-              message: 'Emergency exit logged. Take care — remaining today updated.',
-              variant: 'info',
-            });
-          } else {
-            showToast({
-              message: 'No daily emergency exits remaining today (0/2).',
-              variant: 'error',
-            });
-          }
-        }}
-        onSkipBreak={focusEngine.skipBreak}
-        onAddOneMinuteBreak={focusEngine.addOneMinuteBreak}
-        onSelectPhase={focusEngine.setPhase}
-        onChangeLongBreakInterval={focusEngine.setLongBreakInterval}
-        onToggleSound={() => focusEngine.setSoundEnabled(!focusEngine.timerState.soundEnabled)}
-        onRecordDistraction={focusEngine.recordDistraction}
-        onMinimize={focusEngine.minimizeFullscreen}
-        onCycleQuote={focusEngine.cycleQuote}
-        onTogglePip={() => void focusEngine.togglePip()}
-        onSwStartPause={focusEngine.swStartPause}
-        onSwLap={focusEngine.swLap}
-        onSwReset={focusEngine.swReset}
-        onSwLog={() => void focusEngine.logStopwatch()}
-        onToggleSubtask={handleToggleSubtask}
-        onCompleteLinkedTask={handleToggleTaskComplete}
-        onParkThought={handleParkFocusThought}
-      />
-
-      <FocusStartConfirmModal
-        pending={focusEngine.pendingStart}
-        emergenciesRemaining={focusEngine.emergenciesRemaining}
-        onConfirm={focusEngine.confirmPendingStart}
-        onCancel={focusEngine.cancelPendingStart}
-      />
-
-      <FocusMiniPlayer
-        visible={focusEngine.showMiniPlayer}
-        timerState={focusEngine.timerState}
-        timeText={focusEngine.timeText}
-        stopwatchText={focusEngine.stopwatchText}
-        secondsLeft={focusEngine.secondsLeft}
-        elapsedMs={focusEngine.elapsedMs}
-        linkedTask={focusEngine.linkedTask}
-        pipOpen={focusEngine.pipOpen}
-        onTogglePlayPause={
-          focusEngine.timerState.activeTab === 'stopwatch'
-            ? focusEngine.swStartPause
-            : focusEngine.toggleTimer
-        }
-        onExpand={focusEngine.expandFullscreen}
-        onTogglePip={() => void focusEngine.togglePip()}
+      <StuckModal
+        open={stuckTarget !== null}
+        phase={stuckTarget?.phase ?? null}
+        node={stuckTarget?.node ?? null}
+        existingProgress={stuckTarget?.progress ?? null}
+        saving={progressApi.saving}
+        onClose={() => setStuckTarget(null)}
+        onSaveStuck={progressApi.markStuck}
       />
 
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />

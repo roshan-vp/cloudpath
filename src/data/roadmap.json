@@ -1,0 +1,1061 @@
+{
+  "phases": [
+    {
+      "index": 0,
+      "title": "Git and GitHub",
+      "exitTestSummary": "Branch, pull request, resolve a merge conflict",
+      "nodes": [
+        {
+          "id": "p0-n1",
+          "phaseIndex": 0,
+          "title": "Commits, Branches & HEAD",
+          "isExitTest": false,
+          "whatToLearn": [
+            "How Git tracks snapshots with commits and HEAD",
+            "Creating, switching, and inspecting feature branches",
+            "Reading git status, git log --oneline, and git diff",
+            "Staging partial changes intentionally before committing",
+            "Undoing local mistakes with git restore"
+          ],
+          "resource": {
+            "title": "Learn Git Branching (Interactive)",
+            "url": "https://learngitbranching.js.org/"
+          },
+          "handsOnTask": "Initialize a local repo, create two branches from main with distinct commits, inspect the graph with git log --graph, and clean up a bad unstaged edit using git restore.",
+          "proofRequired": "GitHub repo link or screenshot showing your commit graph with two branches and clean commit history."
+        },
+        {
+          "id": "p0-n2",
+          "phaseIndex": 0,
+          "title": "Remotes, Push, Pull & Pull Requests",
+          "isExitTest": false,
+          "whatToLearn": [
+            "Configuring origin and tracking upstream branches",
+            "Fetching vs pulling without blind merges",
+            "Opening a small, focused Pull Request on GitHub",
+            "Writing clear PR descriptions tied to proof",
+            "Reviewing your own diff before requesting review"
+          ],
+          "resource": {
+            "title": "MIT Missing Semester: Version Control",
+            "url": "https://missing.csail.mit.edu/2020/version-control/"
+          },
+          "handsOnTask": "Push a feature branch to GitHub, open a Pull Request against main, review the diff in the browser, leave one self-review comment, and merge it cleanly.",
+          "proofRequired": "Link to your merged Pull Request on GitHub."
+        },
+        {
+          "id": "p0-n3",
+          "phaseIndex": 0,
+          "title": "Merge Conflicts & Clean Recovery",
+          "isExitTest": false,
+          "whatToLearn": [
+            "Why merge conflicts happen on overlapping lines",
+            "Reading <<<<<<<, =======, and >>>>>>> markers",
+            "Resolving conflicts without dropping teammate changes",
+            "Completing vs aborting a conflicted merge cleanly",
+            "Verifying the app still runs after resolving"
+          ],
+          "resource": {
+            "title": "Pro Git: Basic Branching and Merging",
+            "url": "https://git-scm.com/book/en/v2/Git-Branching-Basic-Branching-and-Merging"
+          },
+          "handsOnTask": "Intentionally edit the same lines of a config file on two separate branches, merge the second branch into main, resolve the conflict manually in your editor, and test the result.",
+          "proofRequired": "GitHub commit link of the merge conflict resolution plus terminal screenshot."
+        },
+        {
+          "id": "p0-exit",
+          "phaseIndex": 0,
+          "title": "Exit Test: Branch, PR & Merge Conflict",
+          "isExitTest": true,
+          "whatToLearn": [
+            "End-to-end Git workflow from fresh branch to merged PR",
+            "Diagnosing and resolving a live PR conflict cleanly",
+            "Zero force-pushes over shared history"
+          ],
+          "resource": {
+            "title": "Pro Git: Branching and Merging",
+            "url": "https://git-scm.com/book/en/v2/Git-Branching-Basic-Branching-and-Merging"
+          },
+          "handsOnTask": "Create a public GitHub repo with a README, branch A and branch B modifying overlapping lines, merge A via PR, fix the resulting conflict on B, and merge B via a second PR.",
+          "proofRequired": "Link to the second merged PR showing the resolved conflict commit."
+        }
+      ]
+    },
+    {
+      "index": 1,
+      "title": "Linux",
+      "exitTestSummary": "Fix a deliberately broken web server and write it up",
+      "nodes": [
+        {
+          "id": "p1-n1",
+          "phaseIndex": 1,
+          "title": "Users, Ownership & File Permissions",
+          "isExitTest": false,
+          "whatToLearn": [
+            "Reading rwx bits for owner, group, and others",
+            "Using chmod numeric/symbolic modes safely",
+            "Fixing file ownership with chown",
+            "Understanding execute bits on directories vs files",
+            "Why 777 permissions are a security bug"
+          ],
+          "resource": {
+            "title": "Cisco Linux Unhatched (Free Browser Linux VM)",
+            "url": "https://www.netacad.com/courses/linux-unhatched"
+          },
+          "handsOnTask": "Create a non-root user and service directory in a Linux VM/container, restrict script permissions to 750 and secret config files to 600, and verify access fails for unauthorized users.",
+          "proofRequired": "Screenshot or GitHub gist of terminal output showing ls -la and permission check failure/success."
+        },
+        {
+          "id": "p1-n2",
+          "phaseIndex": 1,
+          "title": "SSH Keys, Hardening & Config",
+          "isExitTest": false,
+          "whatToLearn": [
+            "Generating Ed25519 SSH key pairs with passphrases",
+            "Using ~/.ssh/config host aliases cleanly",
+            "Why private keys require chmod 600",
+            "Copying public keys via ssh-copy-id or authorized_keys",
+            "Debugging SSH failures with ssh -vvv"
+          ],
+          "resource": {
+            "title": "OverTheWire Bandit (Interactive Linux Terminal Practice)",
+            "url": "https://overthewire.org/wargames/bandit/"
+          },
+          "handsOnTask": "Generate a new Ed25519 key pair, set strict ~/.ssh permissions, configure a host alias in ~/.ssh/config, and connect to a local Linux VM/container using key auth only.",
+          "proofRequired": "Screenshot of passwordless SSH login + sanitized ~/.ssh/config (no private keys)."
+        },
+        {
+          "id": "p1-n3",
+          "phaseIndex": 1,
+          "title": "systemd Services & journalctl Logs",
+          "isExitTest": false,
+          "whatToLearn": [
+            "Anatomy of a systemd .service unit file",
+            "Using systemctl status, start, enable, and daemon-reload",
+            "Reading unit logs with journalctl -u <service> -xe",
+            "Diagnosing ExecStart paths and bad WorkingDirectory",
+            "Configuring automatic service restarts cleanly"
+          ],
+          "resource": {
+            "title": "ArchWiki: systemd Reference",
+            "url": "https://wiki.archlinux.org/title/Systemd"
+          },
+          "handsOnTask": "Write a tiny HTTP server systemd unit, intentionally break its ExecStart path, inspect journalctl to spot the exact exit code, fix it, and verify it restarts on failure.",
+          "proofRequired": "GitHub link with the working .service file + screenshot of systemctl status and journalctl fix."
+        },
+        {
+          "id": "p1-n4",
+          "phaseIndex": 1,
+          "title": "CPU, Memory & Process Debugging",
+          "isExitTest": false,
+          "whatToLearn": [
+            "Reading load average vs core count in top",
+            "Spotting runaway CPU or memory hogs with ps and top",
+            "Inspecting RSS vs cache and OOM symptoms",
+            "Sending SIGTERM vs SIGKILL safely",
+            "Identifying zombie or stuck background jobs"
+          ],
+          "resource": {
+            "title": "Linux Manual: top(1)",
+            "url": "https://man7.org/linux/man-pages/man1/top.1.html"
+          },
+          "handsOnTask": "Spawn a CPU-burn loop inside a test VM/container, measure load and CPU% with top and ps aux --sort=-%cpu, terminate it gracefully with kill -TERM, and confirm recovery.",
+          "proofRequired": "Screenshot of top/ps before and after killing the runaway process."
+        },
+        {
+          "id": "p1-n5",
+          "phaseIndex": 1,
+          "title": "Disk Space, Inodes & Listening Ports",
+          "isExitTest": false,
+          "whatToLearn": [
+            "Checking block usage with df -h and directory trees with du -sh",
+            "Understanding inode exhaustion with df -i",
+            "Inspecting open sockets and PIDs with ss -tulpn",
+            "Finding deleted files still held open via lsof",
+            "Diagnosing port-already-in-use bind errors"
+          ],
+          "resource": {
+            "title": "Linux Manual: ss(8) Socket Statistics",
+            "url": "https://man7.org/linux/man-pages/man8/ss.8.html"
+          },
+          "handsOnTask": "Create thousands of tiny files in a temp directory to observe df -i inode impact, and run two processes trying to bind port 8080 so you locate and stop the blocker via ss -tulpn.",
+          "proofRequired": "Screenshot showing df -i and ss -tulpn diagnosis."
+        },
+        {
+          "id": "p1-exit",
+          "phaseIndex": 1,
+          "title": "Exit Test: Fix a Broken Web Server & Write Up",
+          "isExitTest": true,
+          "whatToLearn": [
+            "Systematic Linux triage: permissions -> systemd -> logs -> ports -> disk",
+            "Never guessing when logs tell the exact cause",
+            "Writing a concise post-incident root-cause summary"
+          ],
+          "resource": {
+            "title": "SadServers: Linux Troubleshooting Scenarios",
+            "url": "https://sadservers.com/"
+          },
+          "handsOnTask": "Solve a broken Linux web-server scenario on SadServers (or break nginx/caddy permissions + port + systemd config in a local VM and debug it cold) and publish a short root-cause writeup on GitHub.",
+          "proofRequired": "GitHub markdown writeup link + screenshot of the passing curl localhost check."
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "title": "Networking",
+      "exitTestSummary": "Draw a two-AZ VPC from memory",
+      "nodes": [
+        {
+          "id": "p2-n1",
+          "phaseIndex": 2,
+          "title": "CIDR Blocks & Subnetting Math",
+          "isExitTest": false,
+          "whatToLearn": [
+            "Reading /16, /24, and /28 CIDR prefix masks",
+            "Calculating usable host count (and reserved VPC IPs)",
+            "Splitting a /16 VPC cleanly across multiple AZ subnets",
+            "Checking why overlapping CIDRs break peering",
+            "Tracing local subnet vs default gateway routing"
+          ],
+          "resource": {
+            "title": "AWS VPC Docs: CIDR Blocks",
+            "url": "https://docs.aws.amazon.com/vpc/latest/userguide/vpc-cidr-blocks.html"
+          },
+          "handsOnTask": "On paper without a calculator, divide 10.0.0.0/16 into 4 non-overlapping /24 subnets (2 public, 2 private across 2 AZs) and label network, broadcast, and usable IP ranges.",
+          "proofRequired": "Screenshot/photo or GitHub markdown table of your manual CIDR split + verification."
+        },
+        {
+          "id": "p2-n2",
+          "phaseIndex": 2,
+          "title": "Public vs Private IPs & RFC 1918",
+          "isExitTest": false,
+          "whatToLearn": [
+            "RFC 1918 private ranges (10/8, 172.16/12, 192.168/16)",
+            "Why private IPs are never directly internet-routable",
+            "How Elastic IPs / public IPs map inside a VPC",
+            "Difference between private, public, and loopback traffic",
+            "Checking interface IPs with ip addr"
+          ],
+          "resource": {
+            "title": "Cisco Networking Basics (Free Official Course)",
+            "url": "https://www.netacad.com/courses/networking-basics"
+          },
+          "handsOnTask": "Inspect your local machine interfaces with ip addr / route tables, trace how packets leave your private LAN IP to a public IP, and verify why your local IP cannot be reached directly from outside.",
+          "proofRequired": "Screenshot or GitHub note showing your annotated route output and private/public boundary explanation."
+        },
+        {
+          "id": "p2-n3",
+          "phaseIndex": 2,
+          "title": "DNS Resolution, Record Types & TTL",
+          "isExitTest": false,
+          "whatToLearn": [
+            "Recursive resolver vs authoritative nameserver flow",
+            "A, AAAA, CNAME, NS, MX, and TXT records",
+            "Running dig +trace and reading response codes",
+            "Why TTL controls cache propagation lag",
+            "Debugging NXDOMAIN vs SERVFAIL"
+          ],
+          "resource": {
+            "title": "MDN: DNS Reference",
+            "url": "https://developer.mozilla.org/en-US/docs/Glossary/DNS"
+          },
+          "handsOnTask": "Run dig and dig +trace on two real domains, inspect their A/NS/TXT records and TTLs, and document what each hop in the resolution chain returned.",
+          "proofRequired": "GitHub gist/repo link or screenshot of your annotated dig +trace output."
+        },
+        {
+          "id": "p2-n4",
+          "phaseIndex": 2,
+          "title": "HTTP/S, Headers & TLS Handshake",
+          "isExitTest": false,
+          "whatToLearn": [
+            "TCP 3-way handshake before HTTP bytes flow",
+            "HTTP methods, Host header, and 2xx/3xx/4xx/5xx meanings",
+            "What TLS encrypts, verifies, and proves with certificates",
+            "Inspecting full request/response timing via curl -v",
+            "Spotting DNS vs TLS vs 502 origin failures"
+          ],
+          "resource": {
+            "title": "MDN: Overview of HTTP",
+            "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Overview"
+          },
+          "handsOnTask": "Run curl -vI on an HTTPS site, trace DNS -> TCP connect -> TLS cert verification -> HTTP response headers, and test how a broken Host header changes the status code.",
+          "proofRequired": "Screenshot or GitHub markdown note annotating each phase of your curl -v output."
+        },
+        {
+          "id": "p2-n5",
+          "phaseIndex": 2,
+          "title": "IGW vs NAT Gateway & L4 vs L7 Load Balancing",
+          "isExitTest": false,
+          "whatToLearn": [
+            "Route table difference between a public subnet (IGW) and private subnet (NAT)",
+            "Why NAT lets private instances reach updates without inbound exposure",
+            "L4 (TCP/UDP, NLB) vs L7 (HTTP/path/host routing, ALB)",
+            "Stateful Security Groups vs stateless Network ACLs",
+            "Why health checks fail when security groups miss target ports"
+          ],
+          "resource": {
+            "title": "AWS VPC Docs: Internet Gateways",
+            "url": "https://docs.aws.amazon.com/vpc/latest/userguide/VPC_Internet_Gateway.html"
+          },
+          "handsOnTask": "Write out exact route tables for a public subnet and private subnet plus compare when you would choose an L4 Network Load Balancer vs an L7 Application Load Balancer.",
+          "proofRequired": "GitHub markdown comparison table + route table specs."
+        },
+        {
+          "id": "p2-exit",
+          "phaseIndex": 2,
+          "title": "Exit Test: Draw a Two-AZ VPC from Memory",
+          "isExitTest": true,
+          "whatToLearn": [
+            "Complete two-AZ public/private network topology",
+            "Exact placement of IGW, NAT Gateway, ALB, app servers, and RDS",
+            "Every route table destination and security group hop"
+          ],
+          "resource": {
+            "title": "Excalidraw (Free Diagram Canvas)",
+            "url": "https://excalidraw.com/"
+          },
+          "handsOnTask": "Close all tabs and draw a complete 2-AZ AWS VPC from memory (CIDRs, 2 public + 2 private subnets, IGW, NAT, route tables, L7 ALB, EC2, private RDS) with packet arrows.",
+          "proofRequired": "Screenshot or exported PNG link (on GitHub) of your VPC diagram drawn from memory."
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "title": "Bash and Python Basics",
+      "exitTestSummary": "Backup or cleanup script with error handling",
+      "nodes": [
+        {
+          "id": "p3-n1",
+          "phaseIndex": 3,
+          "title": "Bash Streams, Pipes & Loops",
+          "isExitTest": false,
+          "whatToLearn": [
+            "stdin, stdout (1), stderr (2), and exit status ($?)",
+            "Chaining commands with |, &&, and || intentionally",
+            "Quoting variables \"$var\" to prevent word splitting",
+            "Iterating files safely without breaking on spaces",
+            "Checking scripts with ShellCheck"
+          ],
+          "resource": {
+            "title": "MIT Missing Semester: Shell Tools",
+            "url": "https://missing.csail.mit.edu/2020/shell-tools/"
+          },
+          "handsOnTask": "Write a Bash script that scans a directory of mixed log files, filters error lines without loading huge files blindly, separates stderr to an error log, and passes ShellCheck with zero warnings.",
+          "proofRequired": "GitHub link to your script + ShellCheck clean screenshot."
+        },
+        {
+          "id": "p3-n2",
+          "phaseIndex": 3,
+          "title": "Defensive Bash: Traps & Strict Mode",
+          "isExitTest": false,
+          "whatToLearn": [
+            "Using set -euo pipefail and why each flag matters",
+            "Cleaning temp files automatically via trap cleanup EXIT",
+            "Validating required arguments and paths before mutating files",
+            "Supporting a --dry-run mode before deleting anything",
+            "Returning meaningful non-zero exit codes"
+          ],
+          "resource": {
+            "title": "ShellCheck: Static Analysis for Shell Scripts",
+            "url": "https://www.shellcheck.net/"
+          },
+          "handsOnTask": "Build a strict-mode Bash script that creates a temp staging folder, traps EXIT/ERR to always clean up even when you simulate a mid-script failure, and supports --dry-run.",
+          "proofRequired": "GitHub link to your script + test output showing trap cleanup triggered on error."
+        },
+        {
+          "id": "p3-n3",
+          "phaseIndex": 3,
+          "title": "Python Files, pathlib & Exceptions",
+          "isExitTest": false,
+          "whatToLearn": [
+            "Cross-platform path handling with pathlib.Path",
+            "Catching specific exceptions (OSError, ValueError), never bare except:",
+            "Parsing CLI arguments cleanly with argparse",
+            "Reading environment variables with os.environ",
+            "Logging structured messages instead of silent failures"
+          ],
+          "resource": {
+            "title": "Python Docs: Errors and Exceptions",
+            "url": "https://docs.python.org/3/tutorial/errors.html"
+          },
+          "handsOnTask": "Write a Python CLI script using argparse + pathlib that inspects a target folder, calculates disk size by extension, handles missing/unreadable permissions gracefully, and logs clear status.",
+          "proofRequired": "GitHub repo link + screenshot running both valid path and missing-permission failure path."
+        },
+        {
+          "id": "p3-n4",
+          "phaseIndex": 3,
+          "title": "Python subprocess, Boto3 & Cloud Automation",
+          "isExitTest": false,
+          "whatToLearn": [
+            "Running shell commands safely via subprocess.run(..., check=True, timeout=...)",
+            "Avoiding shell=True command-injection hazards",
+            "Handling CalledProcessError and TimeoutExpired",
+            "Parsing JSON CLI output & reading Boto3 AWS client patterns",
+            "Testing edge cases without hardcoding credentials"
+          ],
+          "resource": {
+            "title": "Python Boto3 (AWS Automation SDK Docs)",
+            "url": "https://boto3.amazonaws.com/v1/documentation/api/latest/index.html"
+          },
+          "handsOnTask": "Write a Python health-check runner that calls system tools with subprocess.run, enforces a timeout, catches failure return codes cleanly, and outputs a JSON report.",
+          "proofRequired": "GitHub link to the script + sample JSON run output."
+        },
+        {
+          "id": "p3-exit",
+          "phaseIndex": 3,
+          "title": "Exit Test: Backup or Cleanup Script with Error Handling",
+          "isExitTest": true,
+          "whatToLearn": [
+            "Idempotent backup/prune automation",
+            "Dry-run safety before destructive file deletion",
+            "Handling missing sources, full disks, and non-zero exits cleanly"
+          ],
+          "resource": {
+            "title": "Python Docs: shutil High-Level File Ops",
+            "url": "https://docs.python.org/3/library/shutil.html"
+          },
+          "handsOnTask": "Build a production-grade Bash or Python backup/cleanup tool that archives a target folder, retains only the N newest backups, supports --dry-run, and fails safely with clean logging when given invalid inputs.",
+          "proofRequired": "GitHub repository link + screenshot showing normal run, dry-run, and intentional error test."
+        }
+      ]
+    },
+    {
+      "index": 4,
+      "title": "AWS (Console)",
+      "exitTestSummary": "3-tier app live, then deleted",
+      "awsCostWarning": "Set a Zero-Spend / Low-Spend AWS Budget alert FIRST, use Free Tier resources only, and delete all EC2, NAT, ALB, and RDS resources right after proof.",
+      "nodes": [
+        {
+          "id": "p4-n1",
+          "phaseIndex": 4,
+          "title": "Billing Budget Alert First + Root Lock",
+          "isExitTest": false,
+          "requiresCostConfirm": true,
+          "whatToLearn": [
+            "Enabling MFA on the AWS Root user immediately",
+            "Setting a Zero-Spend & $5 AWS Budget email alert first",
+            "Enabling IAM user access to billing information",
+            "Choosing one default region so resources never hide elsewhere",
+            "Bookmarking Billing Bills & Cost Explorer"
+          ],
+          "resource": {
+            "title": "AWS Docs: Managing Costs with AWS Budgets",
+            "url": "https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html"
+          },
+          "handsOnTask": "Open your AWS account now (not earlier), enable Root MFA, configure a $1 Zero-Spend Budget email alert, confirm no running billable resources exist, and verify your default region.",
+          "proofRequired": "Screenshot of your active AWS Budget threshold alert and MFA enabled status (blur account ID)."
+        },
+        {
+          "id": "p4-n2",
+          "phaseIndex": 4,
+          "title": "IAM Users, Groups, Roles & Least Privilege",
+          "isExitTest": false,
+          "requiresCostConfirm": true,
+          "whatToLearn": [
+            "Why you never use the Root account for daily console work",
+            "Creating an admin IAM user + MFA vs scoped service roles",
+            "How EC2 Instance Profiles pass temporary credentials without static keys",
+            "Reading IAM policy JSON (Effect, Action, Resource)",
+            "Applying least-privilege read-only S3 roles"
+          ],
+          "resource": {
+            "title": "AWS Docs: IAM Best Practices",
+            "url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html"
+          },
+          "handsOnTask": "Create an IAM admin user (never work as root again), create a scoped EC2 Instance Profile Role that can only read one specific S3 bucket, and verify it cannot list other buckets.",
+          "proofRequired": "Screenshot of your IAM policy JSON + denial check on a second bucket."
+        },
+        {
+          "id": "p4-n3",
+          "phaseIndex": 4,
+          "title": "Build a Custom 2-AZ VPC in the Console",
+          "isExitTest": false,
+          "requiresCostConfirm": true,
+          "whatToLearn": [
+            "Creating a VPC with 2 public and 2 private subnets across 2 AZs",
+            "Attaching an Internet Gateway and configuring public route tables",
+            "Using a free S3 Gateway VPC Endpoint to cut NAT data charges",
+            "Deleting any test NAT Gateway right after verification",
+            "Designing layered Security Groups (ALB -> App -> DB)"
+          ],
+          "resource": {
+            "title": "AWS Docs: What is Amazon VPC?",
+            "url": "https://docs.aws.amazon.com/vpc/latest/userguide/what-is-amazon-vpc.html"
+          },
+          "handsOnTask": "Build a custom 2-AZ VPC with 2 public + 2 private subnets, IGW, and two distinct route tables in the AWS Console (skip NAT if idle; delete any NAT Gateway immediately after verifying).",
+          "proofRequired": "Screenshot of VPC Resource Map showing 4 subnets and route tables, plus teardown confirmation."
+        },
+        {
+          "id": "p4-n4",
+          "phaseIndex": 4,
+          "title": "EC2, S3 & Private RDS Instance",
+          "isExitTest": false,
+          "requiresCostConfirm": true,
+          "whatToLearn": [
+            "Launching a Free-Tier t2.micro/t3.micro EC2 with Session Manager or SSH",
+            "Creating a private S3 bucket with Block Public Access on",
+            "Launching a Free-Tier db.t3.micro RDS Postgres/MySQL in private subnets",
+            "Allowing RDS ingress strictly from the App Security Group ID (never 0.0.0.0/0)",
+            "Terminating/deleting EC2 and RDS cleanly afterward"
+          ],
+          "resource": {
+            "title": "AWS Educate (Free Sandbox Labs · No Card)",
+            "url": "https://aws.amazon.com/education/awseducate/"
+          },
+          "handsOnTask": "Launch a private RDS instance reachable only from your EC2 Security Group, connect from EC2 to RDS and read an object from your S3 bucket via the EC2 IAM role, then delete EC2 & RDS.",
+          "proofRequired": "Screenshot showing successful EC2 -> RDS connection and S3 read, followed by termination screenshot."
+        },
+        {
+          "id": "p4-n5",
+          "phaseIndex": 4,
+          "title": "Application Load Balancer, Auto Scaling & CloudWatch",
+          "isExitTest": false,
+          "requiresCostConfirm": true,
+          "whatToLearn": [
+            "Routing public HTTP traffic from an ALB to private target EC2 instances",
+            "Configuring Launch Templates & Auto Scaling Group health checks",
+            "Creating CloudWatch metrics/alarms on unhealthy targets or CPU",
+            "Testing automatic replacement when an instance fails",
+            "Tearing down ALB + ASG cleanly to avoid hourly charges"
+          ],
+          "resource": {
+            "title": "AWS Docs: Application Load Balancers",
+            "url": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/introduction.html"
+          },
+          "handsOnTask": "Put a Launch Template behind an Auto Scaling Group and ALB target group, terminate one EC2 manually, watch ASG replace it via CloudWatch/target health, then delete the ALB, ASG, and Launch Template.",
+          "proofRequired": "Screenshot of ALB healthy target + ASG instance replacement + deletion confirmation."
+        },
+        {
+          "id": "p4-exit",
+          "phaseIndex": 4,
+          "title": "Exit Test: 3-Tier App Live, Then Deleted",
+          "isExitTest": true,
+          "requiresCostConfirm": true,
+          "whatToLearn": [
+            "Connecting all 3 tiers: ALB -> ASG App Tier -> Private RDS",
+            "End-to-end health verification before teardown",
+            "Zero orphan charge audit across EC2, NAT, EIPs, EBS, and RDS"
+          ],
+          "resource": {
+            "title": "AWS Docs: Checklist for Unwanted Charges",
+            "url": "https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/checklistforunwantedcharges.html"
+          },
+          "handsOnTask": "Deploy the full 3-tier app in the Console (public ALB serving an app on private EC2 talking to private RDS), capture live HTTP output, then delete EVERY resource (RDS, ASG, ALB, NAT, EIPs, EBS) and verify Billing shows $0 ongoing.",
+          "proofRequired": "Screenshot of working live ALB URL + screenshot of empty EC2/RDS/ELB/NAT dashboards after deletion."
+        }
+      ]
+    },
+    {
+      "index": 5,
+      "title": "Terraform · PROJECT 1",
+      "exitTestSummary": "Destroy and recreate Phase 4 from code",
+      "projectTag": "PROJECT 1",
+      "awsCostWarning": "Always inspect terraform plan, set short timeouts, and run terraform destroy right after verification so nothing accrues charges.",
+      "nodes": [
+        {
+          "id": "p5-n1",
+          "phaseIndex": 5,
+          "title": "HCL Providers, Resources & Variables",
+          "isExitTest": false,
+          "requiresCostConfirm": true,
+          "whatToLearn": [
+            "Separating main.tf, variables.tf, outputs.tf, and versions.tf",
+            "Pinning provider & Terraform version constraints",
+            "Reading terraform plan diffs carefully before apply",
+            "Never committing .terraform/ or *.tfvars secrets to Git",
+            "Destroying cleanly with terraform destroy"
+          ],
+          "resource": {
+            "title": "HashiCorp: Build Infrastructure on AWS",
+            "url": "https://developer.hashicorp.com/terraform/tutorials/aws-get-started/aws-build"
+          },
+          "handsOnTask": "Initialize a Terraform repo that provisions a tagged VPC and private S3 bucket using variables and outputs, run apply then destroy, and push the clean HCL to GitHub.",
+          "proofRequired": "GitHub repo link + screenshot of terraform apply and terraform destroy summaries."
+        },
+        {
+          "id": "p5-n2",
+          "phaseIndex": 5,
+          "title": "Reusable Terraform Modules",
+          "isExitTest": false,
+          "requiresCostConfirm": true,
+          "whatToLearn": [
+            "Structuring modules/network, modules/compute, modules/database",
+            "Passing outputs from network module into compute/db inputs",
+            "Avoiding hardcoded AMI IDs or CIDR assumptions",
+            "Formatting & validating with terraform fmt and terraform validate",
+            "Keeping environment configs DRY"
+          ],
+          "resource": {
+            "title": "HashiCorp: Developing Terraform Modules",
+            "url": "https://developer.hashicorp.com/terraform/language/modules/develop"
+          },
+          "handsOnTask": "Refactor your VPC + security groups into a reusable local ./modules/vpc module, call it from your root stack, verify terraform validate & plan, and destroy cleanly if applied.",
+          "proofRequired": "GitHub repo link showing modular directory layout and clean plan/apply."
+        },
+        {
+          "id": "p5-n3",
+          "phaseIndex": 5,
+          "title": "S3 Remote State with use_lockfile = true",
+          "isExitTest": false,
+          "requiresCostConfirm": true,
+          "whatToLearn": [
+            "Why local terraform.tfstate breaks collaboration",
+            "Enabling native S3 state locking with use_lockfile = true (no DynamoDB needed)",
+            "Turning on bucket versioning & encryption for state recovery",
+            "Migrating existing local state cleanly with terraform init -migrate-state",
+            "Confirming .tflock file behavior during concurrent plans"
+          ],
+          "resource": {
+            "title": "HashiCorp: S3 Backend (use_lockfile = true)",
+            "url": "https://developer.hashicorp.com/terraform/language/backend/s3"
+          },
+          "handsOnTask": "Create a versioned, encrypted S3 state bucket, configure backend \"s3\" with use_lockfile = true, migrate your state cleanly, and test a plan lock while holding a concurrent apply.",
+          "proofRequired": "GitHub link to backend configuration + screenshot showing S3 state object and lock test."
+        },
+        {
+          "id": "p5-n4",
+          "phaseIndex": 5,
+          "title": "Zero-Drift Destroy & Lifecycle Safety",
+          "isExitTest": false,
+          "requiresCostConfirm": true,
+          "whatToLearn": [
+            "Detecting manual console drift with terraform plan",
+            "Managing secrets cleanly via random_password or SSM (never plain state leaks in Git)",
+            "Handling dependency ordering between ALB, ASG, and RDS",
+            "Running clean full-stack teardown with zero leftover EIPs or volumes"
+          ],
+          "resource": {
+            "title": "HashiCorp: Destroy Infrastructure",
+            "url": "https://developer.hashicorp.com/terraform/tutorials/aws-get-started/aws-destroy"
+          },
+          "handsOnTask": "Add a user-data bootstrapped app tier + RDS module to your Terraform stack, intentionally tweak a security group rule in the AWS Console, observe terraform plan catch the drift, then run terraform destroy.",
+          "proofRequired": "Screenshot of terraform plan catching console drift + clean terraform destroy output."
+        },
+        {
+          "id": "p5-exit",
+          "phaseIndex": 5,
+          "title": "Exit Test (PROJECT 1): Destroy & Recreate Phase 4 from Code",
+          "isExitTest": true,
+          "projectTag": "PROJECT 1",
+          "requiresCostConfirm": true,
+          "whatToLearn": [
+            "100% reproducible 3-tier AWS infrastructure as code",
+            "Modular Terraform + S3 remote state with use_lockfile = true",
+            "Full clean destroy and recreate cycle without manual Console clicks"
+          ],
+          "resource": {
+            "title": "HashiCorp: Module Syntax Reference",
+            "url": "https://developer.hashicorp.com/terraform/language/modules/syntax"
+          },
+          "handsOnTask": "Write the full Phase 4 3-tier architecture (2-AZ VPC, ALB, ASG, private RDS, S3 remote state with use_lockfile = true) in modular Terraform, apply -> test live URL -> destroy -> recreate from scratch -> destroy again cleanly.",
+          "proofRequired": "Public GitHub repo link (README + diagram + modules) + screenshot of recreated ALB response + final zero-resource destroy proof."
+        }
+      ]
+    },
+    {
+      "index": 6,
+      "title": "Docker",
+      "exitTestSummary": "Record image size before and after",
+      "nodes": [
+        {
+          "id": "p6-n1",
+          "phaseIndex": 6,
+          "title": "Dockerfile Layers & Build Cache",
+          "isExitTest": false,
+          "whatToLearn": [
+            "How copy-on-write layers and cache invalidation work",
+            "Ordering dependency install BEFORE application source copy",
+            "Keeping secrets, node_modules, and .git out via .dockerignore",
+            "Pinning explicit base image tags (never blind :latest)",
+            "Inspecting layer sizes with docker history"
+          ],
+          "resource": {
+            "title": "Docker Docs: Build Cache Optimization",
+            "url": "https://docs.docker.com/build/cache/"
+          },
+          "handsOnTask": "Containerize a small Python/Node web app, add a .dockerignore, reorder COPY/RUN lines so code changes skip reinstalling dependencies, and verify cache hits on rebuild.",
+          "proofRequired": "GitHub Dockerfile + .dockerignore link and screenshot showing cached dependency layer on second build."
+        },
+        {
+          "id": "p6-n2",
+          "phaseIndex": 6,
+          "title": "Multi-Stage Builds",
+          "isExitTest": false,
+          "whatToLearn": [
+            "Separating build-time compilers/SDKs from runtime stage",
+            "Copying only compiled artifacts into slim/distroless/alpine runtime",
+            "Reducing CVE surface area by dropping build tools",
+            "Debugging stage targets during builds with --target"
+          ],
+          "resource": {
+            "title": "Docker Docs: Multi-Stage Builds",
+            "url": "https://docs.docker.com/build/building/multi-stage/"
+          },
+          "handsOnTask": "Rewrite a bloated single-stage Dockerfile into a two-stage build (builder + minimal runtime), confirm the app serves the exact same HTTP endpoints, and compare docker history.",
+          "proofRequired": "GitHub diff/commit link showing single-stage vs multi-stage Dockerfile."
+        },
+        {
+          "id": "p6-n3",
+          "phaseIndex": 6,
+          "title": "Non-Root User & Container Hygiene",
+          "isExitTest": false,
+          "whatToLearn": [
+            "Creating a dedicated unprivileged UID/GID in the image",
+            "Switching execution via USER nonroot before CMD/ENTRYPOINT",
+            "Fixing file ownership on runtime directories cleanly",
+            "Passing PID 1 signals cleanly (exec form CMD)",
+            "Verifying container runs with read-only root or minimal privileges"
+          ],
+          "resource": {
+            "title": "Docker Docs: Dockerfile Best Practices",
+            "url": "https://docs.docker.com/build/building/best-practices/"
+          },
+          "handsOnTask": "Update your multi-stage container to create and run as a non-root user, prove `docker exec <id> whoami` is not root, and verify clean SIGTERM shutdown under 2 seconds.",
+          "proofRequired": "GitHub Dockerfile link + screenshot of non-root whoami and running HTTP test."
+        },
+        {
+          "id": "p6-exit",
+          "phaseIndex": 6,
+          "title": "Exit Test: Record Image Size Before and After",
+          "isExitTest": true,
+          "whatToLearn": [
+            "Measurable image bloat reduction with multi-stage + slim runtime",
+            "Non-root execution verification",
+            "Clean reproducible build documentation"
+          ],
+          "resource": {
+            "title": "Docker Docs: docker image ls Reference",
+            "url": "https://docs.docker.com/reference/cli/docker/image/ls/"
+          },
+          "handsOnTask": "Build both your unoptimized single-stage image and your final hardened non-root multi-stage image side-by-side, verify both pass health checks, and record exact MB size before and after in your repo README.",
+          "proofRequired": "GitHub repo link + screenshot of `docker images` clearly showing Before vs After sizes and non-root `id` output."
+        }
+      ]
+    },
+    {
+      "index": 7,
+      "title": "CI/CD · PROJECT 2",
+      "exitTestSummary": "Pipeline blocks a planted vulnerability",
+      "projectTag": "PROJECT 2",
+      "awsCostWarning": "Use least-privilege OIDC trust scoped to your specific GitHub repo and branch, and clean up ECR/S3 test artifacts afterward.",
+      "nodes": [
+        {
+          "id": "p7-n1",
+          "phaseIndex": 7,
+          "title": "GitHub Actions Workflows & Status Checks",
+          "isExitTest": false,
+          "whatToLearn": [
+            "Triggering workflows on pull_request and push to main",
+            "Running lint, unit tests, and Docker build verification in CI",
+            "Least-privilege workflow permissions: contents: read",
+            "Failing fast on non-zero exit status",
+            "Protecting main with required status checks"
+          ],
+          "resource": {
+            "title": "GitHub Docs: Quickstart for Actions",
+            "url": "https://docs.github.com/en/actions/writing-workflows/quickstart"
+          },
+          "handsOnTask": "Add a .github/workflows/ci.yml workflow that runs app tests and builds your multi-stage Docker image on every Pull Request.",
+          "proofRequired": "GitHub PR link with green CI checks."
+        },
+        {
+          "id": "p7-n2",
+          "phaseIndex": 7,
+          "title": "OIDC Federation to AWS (Zero Static Keys)",
+          "isExitTest": false,
+          "requiresCostConfirm": true,
+          "whatToLearn": [
+            "Why long-lived AWS_ACCESS_KEY_ID secrets in GitHub are risky",
+            "Configuring an AWS IAM OIDC Identity Provider for token.actions.githubusercontent.com",
+            "Locking the IAM Trust Policy condition to your exact repo:branch",
+            "Setting permissions: id-token: write on the workflow job",
+            "Verifying aws sts get-caller-identity via OIDC"
+          ],
+          "resource": {
+            "title": "AWS Actions: configure-aws-credentials (OIDC)",
+            "url": "https://github.com/aws-actions/configure-aws-credentials"
+          },
+          "handsOnTask": "Create an AWS IAM OIDC provider + repo-scoped role, configure aws-actions/configure-aws-credentials without storing any IAM access keys in GitHub Secrets, and print caller identity in CI.",
+          "proofRequired": "GitHub workflow YAML + IAM trust policy snippet + screenshot of successful OIDC job run."
+        },
+        {
+          "id": "p7-n3",
+          "phaseIndex": 7,
+          "title": "Trivy & Checkov Security Gates",
+          "isExitTest": false,
+          "whatToLearn": [
+            "Scanning container images and OS/app dependencies with Trivy",
+            "Scanning Terraform/Dockerfile IaC misconfigurations with Checkov",
+            "Configuring exit-code: 1 on HIGH/CRITICAL severity failures",
+            "Distinguishing real blockers from noise cleanly",
+            "Uploading SARIF or concise PR failure logs"
+          ],
+          "resource": {
+            "title": "Aqua Trivy Action (GitHub)",
+            "url": "https://github.com/aquasecurity/trivy-action"
+          },
+          "handsOnTask": "Integrate both Trivy (image/filesystem scan failing on CRITICAL/HIGH) and Checkov (Terraform/Dockerfile check) as blocking steps in your GitHub Actions workflow.",
+          "proofRequired": "GitHub workflow link showing Trivy and Checkov jobs passing on your clean branch."
+        },
+        {
+          "id": "p7-n4",
+          "phaseIndex": 7,
+          "title": "Pinning All Actions to Full Commit SHAs",
+          "isExitTest": false,
+          "whatToLearn": [
+            "Supply-chain risk of mutable tags like @v4 or @main",
+            "Pinning every uses: action to its full 40-char commit SHA + version comment",
+            "Disabling untrusted script injection from PR titles/branches",
+            "Scoping GITHUB_TOKEN permissions per job"
+          ],
+          "resource": {
+            "title": "GitHub Docs: Security Hardening for Actions",
+            "url": "https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions"
+          },
+          "handsOnTask": "Audit every third-party action in your workflows (checkout, setup-*, configure-aws-credentials, trivy-action, checkov), replace every mutable tag with its exact 40-character commit SHA, and verify the workflow runs green.",
+          "proofRequired": "GitHub workflow file link showing 100% SHA-pinned actions and green CI run."
+        },
+        {
+          "id": "p7-exit",
+          "phaseIndex": 7,
+          "title": "Exit Test (PROJECT 2): Pipeline Blocks a Planted Vulnerability",
+          "isExitTest": true,
+          "projectTag": "PROJECT 2",
+          "requiresCostConfirm": true,
+          "whatToLearn": [
+            "Proving security gates actually fail when attacked",
+            "Combining OIDC + Trivy + Checkov + SHA pinning in one public repo",
+            "Public portfolio readiness (unlocks Job Track)"
+          ],
+          "resource": {
+            "title": "Checkov: GitHub Actions Integration",
+            "url": "https://www.checkov.io/4.Integrations/GitHub%20Actions.html"
+          },
+          "handsOnTask": "On a test PR against your public Project 2 repo, plant a known vulnerable package or insecure IaC rule (e.g., public 0.0.0.0/0 SSH + vulnerable base layer), verify CI blocks the merge automatically, fix it on a follow-up commit, and confirm green pass.",
+          "proofRequired": "Link to the public Project 2 GitHub repo AND the PR showing the blocked red security check followed by the green fix."
+        }
+      ]
+    },
+    {
+      "index": 8,
+      "title": "Kubernetes (kind / minikube)",
+      "exitTestSummary": "Fix CrashLoopBackOff and OOMKilled",
+      "nodes": [
+        {
+          "id": "p8-n1",
+          "phaseIndex": 8,
+          "title": "Local Cluster, Deployments & Services",
+          "isExitTest": false,
+          "whatToLearn": [
+            "Booting a local multi-node cluster with kind or minikube",
+            "Declarative Deployments, ReplicaSets, and rolling updates",
+            "Exposing pods cleanly via ClusterIP and NodePort Services",
+            "Debugging pod IP routing and selector mismatches",
+            "Rolling back a bad image tag with kubectl rollout undo"
+          ],
+          "resource": {
+            "title": "Killercoda (Free Browser Kubernetes & Linux Playgrounds)",
+            "url": "https://killercoda.com/"
+          },
+          "handsOnTask": "Spin up a local kind/minikube cluster, deploy your Docker image with 2 replicas and a Service, verify HTTP traffic via port-forward, break the image tag, and roll back cleanly.",
+          "proofRequired": "GitHub YAML manifests + screenshot of kubectl get pods,svc and rollback output."
+        },
+        {
+          "id": "p8-n2",
+          "phaseIndex": 8,
+          "title": "ConfigMaps, Secrets & Non-Hardcoded Config",
+          "isExitTest": false,
+          "whatToLearn": [
+            "Injecting non-sensitive config via ConfigMaps",
+            "Storing credentials via Kubernetes Secrets (never raw in git)",
+            "Mounting env vars vs volume files cleanly",
+            "Why ConfigMap/Secret updates require pod restart awareness",
+            "Setting SecurityContext runAsNonRoot cleanly"
+          ],
+          "resource": {
+            "title": "Kubernetes Docs: ConfigMaps",
+            "url": "https://kubernetes.io/docs/concepts/configuration/configmap/"
+          },
+          "handsOnTask": "Move all runtime configuration into a ConfigMap and Secret mounted inside your Deployment, enforce runAsNonRoot: true in securityContext, and confirm the app reads the mounted values.",
+          "proofRequired": "GitHub YAML link + screenshot showing pod reading ConfigMap/Secret non-root."
+        },
+        {
+          "id": "p8-n3",
+          "phaseIndex": 8,
+          "title": "Startup, Readiness & Liveness Probes",
+          "isExitTest": false,
+          "whatToLearn": [
+            "Readiness probe (traffic gating) vs Liveness probe (restart trigger)",
+            "Using Startup probes for slow-booting apps",
+            "Avoiding cascading restarts from overly aggressive liveness thresholds",
+            "Inspecting probe failures in kubectl describe pod"
+          ],
+          "resource": {
+            "title": "Kubernetes Docs: Configure Probes",
+            "url": "https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/"
+          },
+          "handsOnTask": "Add startup, readiness, and liveness probes to your Deployment, verify kubectl endpoints drop unready pods out of Service traffic cleanly when /healthz returns 503.",
+          "proofRequired": "GitHub manifest link + screenshot of kubectl describe pod probe events and endpoint gating."
+        },
+        {
+          "id": "p8-n4",
+          "phaseIndex": 8,
+          "title": "Resource Requests/Limits, HPA & PDB",
+          "isExitTest": false,
+          "whatToLearn": [
+            "Setting CPU/memory requests and limits properly",
+            "Installing metrics-server and creating an HPA v2 scaling rule",
+            "Protecting availability during node drains via PodDisruptionBudget",
+            "Load-testing locally to watch replica count scale up and back down"
+          ],
+          "resource": {
+            "title": "Kubernetes Docs: Horizontal Pod Autoscaling",
+            "url": "https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/"
+          },
+          "handsOnTask": "Configure requests/limits, an HPA targeting CPU utilization, and a PodDisruptionBudget (minAvailable: 1), generate synthetic load, and watch replicas autoscale.",
+          "proofRequired": "GitHub YAML + screenshot of `kubectl get hpa,pdb` showing scale-up under load."
+        },
+        {
+          "id": "p8-n5",
+          "phaseIndex": 8,
+          "title": "Gateway API & Argo CD GitOps",
+          "isExitTest": false,
+          "whatToLearn": [
+            "Replacing legacy Ingress with Gateway + HTTPRoute resources",
+            "GitOps pull-based sync with Argo CD inside the cluster",
+            "Observing OutOfSync vs Synced & Healthy states",
+            "How self-heal reverts manual kubectl edits back to Git truth"
+          ],
+          "resource": {
+            "title": "Argo CD: Official Getting Started",
+            "url": "https://argo-cd.readthedocs.io/en/stable/getting_started/"
+          },
+          "handsOnTask": "Define a Gateway API HTTPRoute for your Service (or install Gateway CRDs + Envoy/Nginx controller on kind) and sync your manifests automatically through Argo CD from your GitHub repo.",
+          "proofRequired": "GitHub repo link + screenshot of Argo CD Synced/Healthy app and Gateway HTTPRoute response."
+        },
+        {
+          "id": "p8-exit",
+          "phaseIndex": 8,
+          "title": "Exit Test: Fix CrashLoopBackOff and OOMKilled",
+          "isExitTest": true,
+          "whatToLearn": [
+            "Triaging CrashLoopBackOff via kubectl logs --previous and exit codes",
+            "Diagnosing Exit Code 137 (OOMKilled) via describe pod & memory limits",
+            "Differentiating ImagePullBackOff, probe kills, and memory exhaustion"
+          ],
+          "resource": {
+            "title": "Kubernetes Docs: Debug Applications",
+            "url": "https://kubernetes.io/docs/tasks/debug/debug-application/"
+          },
+          "handsOnTask": "Deploy two broken pods in kind/minikube: one hitting CrashLoopBackOff (bad env/command) and one hitting OOMKilled (tiny memory limit under allocation). Capture diagnostic output (`describe`, `logs --previous`), fix both manifests, and verify Running 1/1.",
+          "proofRequired": "GitHub troubleshooting writeup link + before/after kubectl screenshots showing CrashLoopBackOff & OOMKilled resolved."
+        }
+      ]
+    },
+    {
+      "index": 9,
+      "title": "Capstone · PROJECT 3",
+      "exitTestSummary": "Short EKS run, Prometheus/Grafana, cost report, diagram, 2-min walkthrough",
+      "projectTag": "PROJECT 3",
+      "awsCostWarning": "EKS control plane + worker nodes cost ~$0.10+/hr. Script creation & teardown first, run EKS ONLY for final deployment/metrics capture (1-2h max), capture cost report, and destroy EVERYTHING immediately.",
+      "nodes": [
+        {
+          "id": "p9-n1",
+          "phaseIndex": 9,
+          "title": "Short-Lived EKS Cluster Deployment",
+          "isExitTest": false,
+          "requiresCostConfirm": true,
+          "whatToLearn": [
+            "Provisioning EKS + managed node group cleanly via Terraform",
+            "Updating kubeconfig and deploying your Project 2/K8s app onto real EKS",
+            "Verifying pods, probes, and LoadBalancer/Gateway routing in AWS",
+            "Destroying EKS control plane + node group immediately after testing"
+          ],
+          "resource": {
+            "title": "AWS Docs: Getting Started with Amazon EKS",
+            "url": "https://docs.aws.amazon.com/eks/latest/userguide/getting-started.html"
+          },
+          "handsOnTask": "Test all Kubernetes manifests locally on kind first, then spin up a short-lived EKS cluster from Terraform, deploy your app + CI/CD artifact, confirm live public endpoint works, then tear down.",
+          "proofRequired": "GitHub repo link + screenshot of `kubectl get nodes,pods` on EKS + live endpoint + teardown confirmation."
+        },
+        {
+          "id": "p9-n2",
+          "phaseIndex": 9,
+          "title": "Prometheus & Grafana Observability",
+          "isExitTest": false,
+          "requiresCostConfirm": true,
+          "whatToLearn": [
+            "Scraping Kubernetes pod CPU, memory, and HTTP latency/error metrics",
+            "Deploying Prometheus + Grafana (kube-prometheus-stack)",
+            "Building one clean dashboard tracking RED metrics (Rate, Errors, Duration)",
+            "Verifying one alert rule triggers under synthetic load/errors"
+          ],
+          "resource": {
+            "title": "Grafana Docs: Prometheus + Grafana Setup",
+            "url": "https://grafana.com/docs/grafana/latest/getting-started/get-started-grafana-prometheus/"
+          },
+          "handsOnTask": "Run Prometheus and Grafana scraping your app (verify on kind first, then on your short EKS run), create a dashboard showing request rate, 5xx errors, and pod memory/CPU, and export the dashboard JSON to GitHub.",
+          "proofRequired": "GitHub link to dashboard JSON/config + screenshot of live Grafana graphs under load."
+        },
+        {
+          "id": "p9-n3",
+          "phaseIndex": 9,
+          "title": "AWS Cost Report & Full Teardown Audit",
+          "isExitTest": false,
+          "requiresCostConfirm": true,
+          "whatToLearn": [
+            "Pulling an exact itemized Cost Explorer breakdown of your EKS run",
+            "Using Spot instances, Auto Scaling, and S3 VPC Endpoints for FinOps",
+            "Auditing lingering AWS Load Balancers, EBS volumes, NAT Gateways, and snapshots",
+            "Estimating monthly run-rate vs short-lived dev teardown",
+            "Publishing honest FinOps notes in your capstone README"
+          ],
+          "resource": {
+            "title": "AWS Docs: Analyzing Costs with Cost Explorer",
+            "url": "https://docs.aws.amazon.com/cost-management/latest/userguide/ce-what-is.html"
+          },
+          "handsOnTask": "Destroy the entire Capstone EKS stack via Terraform, verify zero orphaned EBS/ELB/NAT resources remain across your region, and publish an honest AWS Cost Report section in your repo.",
+          "proofRequired": "Screenshot of Cost Explorer breakdown + empty EKS/EC2/ELB consoles + GitHub README cost section link."
+        },
+        {
+          "id": "p9-n4",
+          "phaseIndex": 9,
+          "title": "Architecture Diagram & Optional Bedrock Add-On",
+          "isExitTest": false,
+          "requiresCostConfirm": true,
+          "whatToLearn": [
+            "Drawing a clean system diagram: GitHub CI/CD -> OIDC -> ECR -> EKS -> Grafana",
+            "Highlighting trust boundaries, private subnets, and TLS termination",
+            "Optional: invoking Amazon Bedrock with scoped IAM for a status summarizer endpoint",
+            "Writing a concise README interviewers can scan in 60 seconds"
+          ],
+          "resource": {
+            "title": "AWS Docs: What is Amazon Bedrock?",
+            "url": "https://docs.aws.amazon.com/bedrock/latest/userguide/what-is-bedrock.html"
+          },
+          "handsOnTask": "Create the complete Capstone architecture diagram in Excalidraw (optionally include a gated Bedrock helper if desired) and embed it cleanly in your public Project 3 GitHub README.",
+          "proofRequired": "Public GitHub link showing the embedded architecture diagram and concise setup/teardown docs."
+        },
+        {
+          "id": "p9-exit",
+          "phaseIndex": 9,
+          "title": "Exit Test (PROJECT 3): 2-Minute Capstone Walkthrough",
+          "isExitTest": true,
+          "projectTag": "PROJECT 3",
+          "requiresCostConfirm": true,
+          "whatToLearn": [
+            "Explaining architecture tradeoffs clearly in 2 minutes",
+            "Showing proof: CI/CD security gate, EKS/GitOps, Grafana metrics, and cost teardown",
+            "Presenting real problems you hit and fixed without reading slides"
+          ],
+          "resource": {
+            "title": "Kubernetes Docs: Pod Disruption Budgets",
+            "url": "https://kubernetes.io/docs/tasks/run-application/configure-pdb/"
+          },
+          "handsOnTask": "Record a crisp <=2-minute walkthrough covering your architecture diagram, CI/CD SHA+Trivy+OIDC workflow, live Grafana metrics capture, and AWS cost teardown, upload/link it from your public Project 3 repo, and confirm 0 running AWS charges.",
+          "proofRequired": "Public Project 3 GitHub repo link containing diagram, cost report, and 2-minute walkthrough video/link + final teardown confirmation."
+        }
+      ]
+    }
+  ]
+}

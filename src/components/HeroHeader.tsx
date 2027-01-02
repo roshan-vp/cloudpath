@@ -1,85 +1,35 @@
-import { useEffect, useState } from 'react';
-import { LogOut, Moon, Quote, Settings, Sun } from 'lucide-react';
-import {
-  fetchMultiTopicOnlineQuotes,
-  OFFLINE_FALLBACK_QUOTES,
-  type HeroQuote,
-} from '../lib/heroQuotes';
-import type { SkillMastery } from '../types';
+import { AlertTriangle, Briefcase, Lock, LogOut, Moon, Route, Sun } from 'lucide-react';
 import { GlidingTabs } from './MotionPrimitives';
 
-export type ActiveTab = 'today' | 'learning' | 'review';
-export type AppTab = ActiveTab;
+export type ActiveView = 'path' | 'jobs';
 
 interface HeroHeaderProps {
-  activeTab: ActiveTab;
-  onSelectTab: (tab: ActiveTab) => void;
-  identityStatement: string;
-  skills: SkillMastery[];
+  activeView: ActiveView;
+  onSelectView: (view: ActiveView) => void;
+  currentPhaseIndex: number;
+  currentPhaseTitle: string;
+  jobTrackUnlocked: boolean;
+  showAwsPrePhase4Reminder: boolean;
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
-  onOpenSettings: () => void;
   onSignOut: () => void;
 }
 
-const TABS: Array<{ id: ActiveTab; label: string }> = [
-  { id: 'today', label: 'Today & Tasks' },
-  { id: 'learning', label: 'Learning Lab' },
-  { id: 'review', label: 'Review & Stats' },
-];
-
-const FALLBACK_SKILLS = ['Cloud & DevOps', 'Linux & Networking', 'Python & Scripting'];
-
 export function HeroHeader({
-  activeTab,
-  onSelectTab,
-  identityStatement,
-  skills,
+  activeView,
+  onSelectView,
+  currentPhaseIndex,
+  currentPhaseTitle,
+  jobTrackUnlocked,
+  showAwsPrePhase4Reminder,
   theme,
   onToggleTheme,
-  onOpenSettings,
   onSignOut,
 }: HeroHeaderProps) {
-  const [quotes, setQuotes] = useState<HeroQuote[]>(OFFLINE_FALLBACK_QUOTES);
-  const [quoteIdx, setQuoteIdx] = useState<number>(0);
-
-  useEffect(() => {
-    let active = true;
-    void fetchMultiTopicOnlineQuotes().then((onlineQuotes) => {
-      if (!active || onlineQuotes.length === 0) return;
-      setQuotes(onlineQuotes);
-      setQuoteIdx(0);
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (quotes.length <= 1) return;
-    const id = window.setInterval(() => {
-      setQuoteIdx((prev) => {
-        const next = (prev + 1) % quotes.length;
-        if (next === 0) {
-          void fetchMultiTopicOnlineQuotes().then((fresh) => {
-            if (fresh.length > 0 && fresh.some((q) => q.source === 'online')) {
-              setQuotes(fresh);
-            }
-          });
-        }
-        return next;
-      });
-    }, 30_000);
-    return () => window.clearInterval(id);
-  }, [quotes.length]);
-
-  const activeQuote = quotes[quoteIdx % quotes.length] ?? OFFLINE_FALLBACK_QUOTES[0];
-  const tickerItems = skills.length > 0 ? skills.map((s) => s.skill) : FALLBACK_SKILLS;
-
   return (
     <>
-      <header className="hero-sky relative overflow-visible rounded-[24px] text-white px-4 py-4 sm:px-6 sm:py-5">
-        <nav className="flex flex-wrap items-center justify-between gap-3">
+      <header className="hero-sky relative overflow-hidden rounded-[24px] text-white px-4 py-4 sm:px-6 sm:py-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <div className="flex items-center gap-2 font-semibold text-lg sm:text-xl tracking-tight shrink-0">
               <svg width="24" height="20" viewBox="0 0 26 22" aria-hidden="true">
@@ -87,93 +37,85 @@ export function HeroHeader({
               </svg>
               Cloudpath
             </div>
-            <span className="hidden md:inline-block text-xs text-white/90 truncate max-w-md border-l border-white/25 pl-3">
-              {identityStatement}
+            <span className="hidden sm:inline-block mono-label text-[11px] text-white/90 truncate border-l border-white/25 pl-3">
+              Phase {currentPhaseIndex} · {currentPhaseTitle}
             </span>
           </div>
 
-          <div className="flex items-center justify-end gap-1.5 sm:gap-2">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={onToggleTheme}
               aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
-              className="p-2 rounded-full bg-white/15 hover:bg-white/25 transition"
+              className="p-2.5 rounded-full bg-white/15 hover:bg-white/25 transition"
             >
               {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
 
             <button
               type="button"
-              onClick={onOpenSettings}
-              aria-label="Settings and export backup"
-              className="p-2 rounded-full bg-white/15 hover:bg-white/25 transition"
-            >
-              <Settings className="w-4 h-4" />
-            </button>
-
-            <button
-              type="button"
               onClick={onSignOut}
               aria-label="Log out"
-              className="p-2 rounded-full bg-white/15 hover:bg-white/25 transition"
+              className="p-2.5 rounded-full bg-white/15 hover:bg-white/25 transition"
             >
               <LogOut className="w-4 h-4" />
             </button>
           </div>
-        </nav>
+        </div>
 
-        {/* Rotating Multi-Topic Hero Quote */}
-        <button
-          type="button"
-          onClick={() => setQuoteIdx((prev) => (prev + 1) % quotes.length)}
-          title="Next quote"
-          className="mt-3.5 w-full text-left rounded-2xl bg-[#04286e]/35 hover:bg-[#04286e]/45 border border-white/15 px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 transition cursor-pointer group"
-        >
-          <div className="flex items-start sm:items-center gap-2.5 min-w-0">
-            <Quote
-              className="w-3.5 h-3.5 text-[#d6ff4d] shrink-0 mt-0.5 sm:mt-0 opacity-90"
-              aria-hidden="true"
-            />
-            <p
-              key={quoteIdx}
-              className="text-xs sm:text-[13px] text-white/95 leading-snug italic cp-wheel-enter"
-            >
-              “{activeQuote.text}”{' '}
-              <span className="not-italic font-medium text-white/75">— {activeQuote.author}</span>
-            </p>
+        <p className="sm:hidden mt-2 mono-label text-[11px] text-white/90">
+          Phase {currentPhaseIndex} · {currentPhaseTitle}
+        </p>
+
+        {showAwsPrePhase4Reminder && (
+          <div className="mt-3 rounded-2xl bg-[#04286e]/40 border border-white/20 px-3.5 py-2 flex items-center gap-2 text-xs text-white/95">
+            <AlertTriangle className="w-3.5 h-3.5 text-[#d6ff4d] shrink-0" aria-hidden="true" />
+            <span>
+              Cost safety: do not open a new AWS account before Phase 4. Stay local until then.
+            </span>
           </div>
-          <span className="self-end sm:self-center shrink-0 rounded-full bg-white/12 border border-white/15 px-2.5 py-0.5 mono-label text-[10px] text-[#d6ff4d] tracking-wider">
-            {activeQuote.topic}
-          </span>
-        </button>
+        )}
       </header>
 
-      {/* Sticky Section Navbar with gliding indicator pill */}
       <div className="sticky top-3 z-40 mt-3 flex justify-center pointer-events-none">
         <GlidingTabs
-          items={TABS.map((t) => ({ id: t.id, label: t.label }))}
-          activeId={activeTab}
-          onChange={onSelectTab}
-          ariaLabel="Cloudpath sections"
-          containerClassName="pointer-events-auto inline-flex flex-wrap items-center justify-center gap-1.5 p-1 rounded-2xl sm:rounded-full bg-[var(--gray)]/95 backdrop-blur-md border border-[var(--line)] shadow-lg"
+          items={[
+            {
+              id: 'path' as const,
+              label: (
+                <span className="inline-flex items-center gap-1.5">
+                  <Route className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Path</span>
+                </span>
+              ),
+            },
+            {
+              id: 'jobs' as const,
+              label: (
+                <span className="inline-flex items-center gap-1.5">
+                  {jobTrackUnlocked ? (
+                    <Briefcase className="w-3.5 h-3.5" aria-hidden="true" />
+                  ) : (
+                    <Lock className="w-3 h-3" aria-hidden="true" />
+                  )}
+                  <span>{jobTrackUnlocked ? 'Job Track' : 'Job Track (Project 2)'}</span>
+                </span>
+              ),
+            },
+          ]}
+          activeId={activeView}
+          onChange={onSelectView}
+          ariaLabel="Workspace sections"
+          containerClassName="pointer-events-auto inline-flex items-center gap-1.5 p-1 rounded-full bg-[var(--gray)]/95 backdrop-blur-md border border-[var(--line)] shadow-lg"
           pillClassName="rounded-full bg-[#0b0d12] dark:bg-[#d6ff4d] shadow-sm"
           getTabClassName={(active) =>
-            `mono-label px-3.5 py-1.5 rounded-full transition-colors duration-200 ${
+            `mono-label px-4 py-1.5 rounded-full transition-colors duration-200 ${
               active
                 ? 'text-[#d6ff4d] dark:text-[#0b0d12] font-semibold'
                 : 'text-[var(--mut)] hover:text-[var(--ink)]'
             }`
           }
         />
-      </div>
-
-      {/* Scrolling Skill Ticker */}
-      <div className="overflow-hidden my-3 text-[var(--mut)] mono-label" aria-hidden="true">
-        <div className="marquee-track">
-          {[...tickerItems, ...tickerItems].map((label, idx) => (
-            <span key={`${label}-${idx}`}>{label}</span>
-          ))}
-        </div>
       </div>
     </>
   );
